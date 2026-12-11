@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Doan",
+    "slug": "doan",
+    "version": "1.0.0",
+    "description": "Ứng dụng học tập thích ứng",
+    "primaryColor": "#005BAC",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "doan",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.doan.adaptivelearningpath",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.doan.adaptivelearningpath",
+      "supportsTablet": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-status-bar"
+    ]
+  }
+}
