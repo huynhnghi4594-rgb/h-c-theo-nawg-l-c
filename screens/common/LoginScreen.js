@@ -6,17 +6,18 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
+    TouchableWithoutFeedback,
     StyleSheet,
     Alert,
     KeyboardAvoidingView,
+    Keyboard,
     Platform,
     ScrollView
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 
-import { getUsers } from "../../services/storageService";
-import { USER_ROLE_LABEL } from "../../utils/constants";
+import { login } from "../../services/authService";
 
 
 // ============================================================
@@ -37,9 +38,6 @@ export default function LoginScreen({
 
     const [password, setPassword] =
         useState("");
-
-    const [selectedRole, setSelectedRole] =
-        useState("student");
 
     // Hiện / ẩn mật khẩu
     const [showPassword, setShowPassword] =
@@ -96,265 +94,65 @@ export default function LoginScreen({
 
             setLoading(true);
 
-
-            // ==================================================
-            // LẤY DANH SÁCH TÀI KHOẢN
-            // ==================================================
-
-            const users =
-                await getUsers();
-
-
-            if (!Array.isArray(users)) {
-
-                Alert.alert(
-                    "Lỗi",
-                    "Không thể lấy danh sách tài khoản."
+            const authResult =
+                await login(
+                    cleanUsername,
+                    cleanPassword
                 );
 
-                return;
-            }
-
-
-            // ==================================================
-            // TÌM TÀI KHOẢN
-            // ==================================================
-
-            const foundUser =
-                users.find((user) => {
-
-                    if (!user) {
-                        return false;
-                    }
-
-
-                    // ------------------------------------------
-                    // TÀI KHOẢN
-                    // ------------------------------------------
-
-                    const accountUsername =
-                        String(
-                            user.username ??
-                            user.studentCode ??
-                            user.code ??
-                            user.mssv ??
-                            ""
-                        )
-                            .trim()
-                            .toLowerCase();
-
-
-                    // ------------------------------------------
-                    // MẬT KHẨU
-                    // ------------------------------------------
-
-                    const accountPassword =
-                        String(
-                            user.password ??
-                            ""
-                        ).trim();
-
-
-                    // ------------------------------------------
-                    // VAI TRÒ
-                    // ------------------------------------------
-
-                    const accountRole =
-                        String(
-                            user.role ??
-                            ""
-                        )
-                            .trim()
-                            .toLowerCase();
-
-
-                    return (
-
-                        accountUsername ===
-                        cleanUsername.toLowerCase()
-
-                        &&
-
-                        accountPassword ===
-                        cleanPassword
-
-                        &&
-
-                        accountRole ===
-                        selectedRole
-
-                    );
-
-                });
-
-
-            // ==================================================
-            // KHÔNG TÌM THẤY
-            // ==================================================
-
-            if (!foundUser) {
+            if (!authResult?.success || !authResult?.user) {
 
                 Alert.alert(
                     "Đăng nhập thất bại",
-                    "Mã tài khoản, mật khẩu hoặc vai trò không đúng."
+                    authResult?.message ||
+                    "Mã tài khoản hoặc mật khẩu không đúng."
                 );
 
                 return;
             }
 
-
-            // ==================================================
-            // KIỂM TRA TÀI KHOẢN BỊ KHÓA
-            // ==================================================
-
-            const accountStatus =
-                String(
-                    foundUser.status ??
-                    "active"
-                )
-                    .trim()
-                    .toLowerCase();
-
-
-            if (
-                accountStatus === "locked" ||
-                accountStatus === "inactive" ||
-                accountStatus === "disabled"
-            ) {
-
-                Alert.alert(
-                    "Tài khoản bị khóa",
-                    "Tài khoản này hiện không được phép đăng nhập."
-                );
-
-                return;
-            }
-
+            const foundUser = authResult.user;
+            const userRole = String(foundUser.role || "").trim().toLowerCase();
 
             // ==================================================
             // KIỂM TRA RIÊNG TÀI KHOẢN SINH VIÊN
             // ==================================================
 
-            if (
-                selectedRole === "student"
-            ) {
-                // ==================================================
-                // KIỂM TRA MÃ SINH VIÊN
-                // ==================================================
-
+            if (userRole === "student") {
                 const studentCode =
                     foundUser.studentCode ||
                     foundUser.code ||
                     foundUser.mssv ||
                     foundUser.username;
 
-
                 if (!studentCode) {
-
                     Alert.alert(
                         "Tài khoản chưa hoàn tất",
                         "Tài khoản sinh viên chưa có mã sinh viên. Vui lòng liên hệ giảng viên."
                     );
-
                     return;
                 }
-
             }
-
 
             // ==================================================
             // TẠO USER ĐĂNG NHẬP
             // ==================================================
 
             const loggedUser = {
-
                 ...foundUser,
-
-                // Đảm bảo có studentCode nếu là sinh viên
-                ...(selectedRole === "student"
+                ...(userRole === "student"
                     ? {
-
                         studentCode:
                             foundUser.studentCode ||
                             foundUser.code ||
                             foundUser.mssv ||
                             foundUser.username
-
                     }
                     : {})
-
             };
 
-
-            // ==================================================
-            // DEBUG
-            // ==================================================
-
-            console.log(
-                "================================="
-            );
-
-            console.log(
-                "LOGIN SUCCESS"
-            );
-
-            console.log(
-                "ROLE:",
-                loggedUser.role
-            );
-
-            console.log(
-                "USERNAME:",
-                loggedUser.username
-            );
-
-
-            if (
-                loggedUser.role ===
-                "student"
-            ) {
-
-                console.log(
-                    "STUDENT CODE:",
-                    loggedUser.studentCode
-                );
-
-                console.log(
-                    "FACULTY:",
-                    loggedUser.facultyName
-                );
-
-                console.log(
-                    "MAJOR:",
-                    loggedUser.majorName
-                );
-
-                console.log(
-                    "CLASS:",
-                    loggedUser.className
-                );
-
-            }
-
-
-            console.log(
-                "================================="
-            );
-
-
-            // ==================================================
-            // GỬI USER VỀ APP
-            // ==================================================
-
-            if (
-                typeof onLogin ===
-                "function"
-            ) {
-
-                await onLogin(
-                    loggedUser
-                );
-
+            if (typeof onLogin === "function") {
+                await onLogin(loggedUser);
             }
 
         }
@@ -384,74 +182,6 @@ export default function LoginScreen({
 
 
     // ========================================================
-    // NÚT CHỌN VAI TRÒ
-    // ========================================================
-
-    const RoleButton = ({
-        value,
-        title,
-        icon
-    }) => {
-
-        const active =
-            selectedRole === value;
-
-
-        return (
-
-            <TouchableOpacity
-
-                activeOpacity={0.8}
-
-                style={[
-                    styles.roleButton,
-
-                    active &&
-                    styles.roleButtonActive
-                ]}
-
-                onPress={() =>
-                    setSelectedRole(value)
-                }
-
-                disabled={loading}
-
-            >
-
-                <Ionicons
-
-                    name={icon}
-
-                    size={19}
-
-                    color={
-                        active
-                            ? "#FFFFFF"
-                            : "#0068B7"
-                    }
-
-                />
-
-
-                <Text
-                    style={[
-                        styles.roleText,
-
-                        active &&
-                        styles.roleTextActive
-                    ]}
-                >
-                    {title}
-                </Text>
-
-            </TouchableOpacity>
-
-        );
-
-    };
-
-
-    // ========================================================
     // GIAO DIỆN
     // ========================================================
 
@@ -463,11 +193,9 @@ export default function LoginScreen({
                 styles.container
             }
 
-            behavior={
-                Platform.OS === "ios"
-                    ? "padding"
-                    : undefined
-            }
+            enabled={Platform.OS === "android"}
+
+            behavior="height"
 
         >
 
@@ -479,11 +207,19 @@ export default function LoginScreen({
 
                 keyboardShouldPersistTaps="handled"
 
+                keyboardDismissMode="on-drag"
+
+                automaticallyAdjustKeyboardInsets={true}
+
                 showsVerticalScrollIndicator={
                     false
                 }
 
             >
+
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+
+                    <View style={{ width: "100%", alignItems: "center" }}>
 
                 <View
                     style={
@@ -643,48 +379,6 @@ export default function LoginScreen({
 
 
                     {/* ==================================================
-                        CHỌN VAI TRÒ
-                    ================================================== */}
-
-                    <Text
-                        style={
-                            styles.roleTitle
-                        }
-                    >
-                        Đăng nhập với vai trò
-                    </Text>
-
-
-                    <View
-                        style={
-                            styles.roleRow
-                        }
-                    >
-
-                        <RoleButton
-                            value="student"
-                            title={"User\n(Sinh viên)"}
-                            icon="person-outline"
-                        />
-
-
-                        <RoleButton
-                            value="teacher"
-                            title={"Admin\n(Giảng viên)"}
-                            icon="school-outline"
-                        />
-
-
-                        <RoleButton
-                            value="superadmin"
-                            title={USER_ROLE_LABEL.superadmin}
-                            icon="shield-checkmark-outline"
-                        />
-
-                    </View>
-
-
-                    {/* ==================================================
                         NÚT ĐĂNG NHẬP
                     ================================================== */}
 
@@ -769,6 +463,10 @@ export default function LoginScreen({
 
 
                 </View>
+
+                    </View>
+
+                </TouchableWithoutFeedback>
 
             </ScrollView>
 

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import defaultUsers from "../data/users";
+import { apiRequest, getToken, isApiConfigured } from "./apiClient";
 
 const USERS_KEY = "@adaptive_learning_users";
 const CURRENT_USER_KEY = "@adaptive_learning_current_user";
@@ -91,11 +92,7 @@ const migrateLegacyUsers = async (users) => {
     return mergedUsers;
 };
 
-// ==========================================
-// LẤY DANH SÁCH USER
-// ==========================================
-
-export const getUsers = async () => {
+const getLocalUsers = async () => {
     try {
         const data = await AsyncStorage.getItem(USERS_KEY);
 
@@ -112,16 +109,11 @@ export const getUsers = async () => {
             }
         }
 
-        // Đảm bảo users luôn là mảng
         if (!Array.isArray(users)) {
             users = [];
         }
 
         users = await migrateLegacyUsers(users);
-
-        // ==========================================
-        // KIỂM TRA SUPER ADMIN
-        // ==========================================
 
         if (DEFAULT_SUPER_ADMIN) {
             users = [
@@ -150,6 +142,30 @@ export const getUsers = async () => {
             ? [DEFAULT_SUPER_ADMIN]
             : [];
     }
+};
+
+// ==========================================
+// LẤY DANH SÁCH USER
+// ==========================================
+
+export const getUsers = async () => {
+    if (isApiConfigured()) {
+        try {
+            const token = await getToken();
+            if (token) {
+                const res = await apiRequest("/api/accounts");
+                if (Array.isArray(res?.data)) {
+                    return res.data;
+                }
+            }
+        } catch (error) {
+            if (error?.status !== 401 && error?.status !== 403) {
+                console.log("API GET USERS ERROR:", error);
+            }
+        }
+    }
+
+    return getLocalUsers();
 };
 
 // ==========================================
@@ -184,8 +200,30 @@ export const saveUsers = async (users) => {
 // ==========================================
 
 export const addUser = async (newUser) => {
+    if (isApiConfigured()) {
+        try {
+            const token = await getToken();
+            const endpoint = token ? "/api/accounts" : "/api/auth/register";
+            const res = await apiRequest(endpoint, {
+                method: "POST",
+                body: newUser,
+            });
+            return {
+                success: true,
+                user: res?.data || res?.user || newUser,
+                message: res?.message || "Tạo tài khoản thành công.",
+            };
+        } catch (error) {
+            if (error?.status !== 401) {
+                return {
+                    success: false,
+                    message: error?.message || "Không thể tạo tài khoản.",
+                };
+            }
+        }
+    }
+
     try {
-        // Kiểm tra dữ liệu
         if (!newUser) {
             return {
                 success: false,
@@ -193,7 +231,6 @@ export const addUser = async (newUser) => {
             };
         }
 
-        // Chỉ cho đăng ký sinh viên / giảng viên
         if (
             newUser.role !== "student" &&
             newUser.role !== "teacher"
@@ -205,11 +242,7 @@ export const addUser = async (newUser) => {
             };
         }
 
-        const users = await getUsers();
-
-        // ==========================================
-        // KIỂM TRA USERNAME TRÙNG
-        // ==========================================
+        const users = await getLocalUsers();
 
         const username = String(
             newUser.username ||
@@ -260,10 +293,6 @@ export const addUser = async (newUser) => {
             };
         }
 
-        // ==========================================
-        // TẠO USER
-        // ==========================================
-
         const user = {
             ...newUser,
 
@@ -288,10 +317,8 @@ export const addUser = async (newUser) => {
                 new Date().toISOString(),
         };
 
-        // Thêm vào danh sách
         users.push(user);
 
-        // Lưu
         const saved = await saveUsers(users);
 
         if (!saved) {
@@ -317,6 +344,53 @@ export const addUser = async (newUser) => {
             message:
                 "Có lỗi xảy ra khi tạo tài khoản.",
         };
+    }
+};
+
+export const updateUser = async (identifier, newData) => {
+    try {
+        const users = await getLocalUsers();
+        const key = String(identifier || "").trim().toLowerCase();
+        const index = users.findIndex(
+            u =>
+                String(u?.id || "").trim().toLowerCase() === key ||
+                String(u?.code || "").trim().toLowerCase() === key ||
+                String(u?.username || "").trim().toLowerCase() === key
+        );
+        if (index === -1) {
+            return { success: false, message: "Không tìm thấy tài khoản." };
+        }
+        users[index] = { ...users[index], ...newData };
+        const saved = await saveUsers(users);
+        return saved
+            ? { success: true, user: users[index] }
+            : { success: false, message: "Không thể lưu tài khoản." };
+    } catch (error) {
+        console.log("UPDATE USER ERROR:", error);
+        return { success: false, message: "Không thể cập nhật tài khoản." };
+    }
+};
+
+export const removeUser = async (identifier) => {
+    try {
+        const users = await getLocalUsers();
+        const key = String(identifier || "").trim().toLowerCase();
+        const filtered = users.filter(
+            u =>
+                String(u?.id || "").trim().toLowerCase() !== key &&
+                String(u?.code || "").trim().toLowerCase() !== key &&
+                String(u?.username || "").trim().toLowerCase() !== key
+        );
+        if (filtered.length === users.length) {
+            return { success: false, message: "Không tìm thấy tài khoản." };
+        }
+        const saved = await saveUsers(filtered);
+        return saved
+            ? { success: true }
+            : { success: false, message: "Không thể xóa tài khoản." };
+    } catch (error) {
+        console.log("REMOVE USER ERROR:", error);
+        return { success: false, message: "Không thể xóa tài khoản." };
     }
 };
 
@@ -358,7 +432,6 @@ export const getCurrentStoredUser = async () => {
                 CURRENT_USER_KEY
             );
 
-        // Chưa đăng nhập
         if (!data) {
             return null;
         }

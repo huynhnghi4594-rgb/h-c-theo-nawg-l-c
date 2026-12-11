@@ -16,6 +16,10 @@ import React, { useEffect, useState } from "react";
 import {
     SafeAreaView,
     ScrollView,
+    KeyboardAvoidingView,
+    Keyboard,
+    Platform,
+    TouchableWithoutFeedback,
     View,
     Text,
     StyleSheet,
@@ -370,11 +374,24 @@ export default function ProfileScreen({
 
         <SafeAreaView style={styles.container}>
 
-            <ScrollView
-                contentContainerStyle={
-                    styles.scrollContent
-                }
+            <KeyboardAvoidingView
+                style={styles.container}
+                enabled={Platform.OS === "android"}
+                behavior="height"
             >
+
+                <ScrollView
+                    contentContainerStyle={
+                        styles.scrollContent
+                    }
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    automaticallyAdjustKeyboardInsets={true}
+                >
+
+                    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+
+                        <View style={{ flex: 1 }}>
 
                 <View style={styles.box}>
 
@@ -615,7 +632,13 @@ export default function ProfileScreen({
 
                 </View>
 
-            </ScrollView>
+                        </View>
+
+                    </TouchableWithoutFeedback>
+
+                </ScrollView>
+
+            </KeyboardAvoidingView>
 
         </SafeAreaView>
 

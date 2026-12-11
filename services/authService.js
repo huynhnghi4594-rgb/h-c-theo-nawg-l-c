@@ -113,7 +113,7 @@ const isAccountLocked = (user) => {
 export const login = async (
     code,
     password,
-    role
+    role = null
 ) => {
 
     try {
@@ -124,8 +124,7 @@ export const login = async (
 
         if (
             !code ||
-            !password ||
-            !role
+            !password
         ) {
 
             return {
@@ -165,8 +164,7 @@ export const login = async (
                             method: "POST",
                             body: {
                                 code: String(code).trim(),
-                                password: loginPassword,
-                                role
+                                password: loginPassword
                             }
                         }
                     );
@@ -185,7 +183,7 @@ export const login = async (
                         success: false,
                         message:
                             response?.message ||
-                            "Sai mã tài khoản, mật khẩu hoặc loại tài khoản."
+                            "Sai mã tài khoản hoặc mật khẩu."
                     };
 
                 }
@@ -256,7 +254,7 @@ export const login = async (
                             item.password || ""
                         ) === loginPassword &&
 
-                        item.role === role
+                        (!role || item.role === role)
 
                     );
 
@@ -329,7 +327,7 @@ export const login = async (
                             item.password || ""
                         ) === loginPassword &&
 
-                        item.role === role
+                        (!role || item.role === role)
 
                     );
 
@@ -348,7 +346,7 @@ export const login = async (
                 success: false,
 
                 message:
-                    "Sai mã tài khoản, mật khẩu hoặc loại tài khoản."
+                    "Sai mã tài khoản hoặc mật khẩu."
 
             };
 
@@ -538,24 +536,23 @@ export const register = async (
 
 
         // ====================================================
-        // CHỈ CHO TEACHER + STUDENT ĐĂNG KÝ
+        // TỰ ĐĂNG KÝ CHỈ CẤP QUYỀN SINH VIÊN
         // ====================================================
 
-        if (
-            user.role !== "teacher" &&
-            user.role !== "student"
-        ) {
+        if (user.role && user.role !== "student") {
 
             return {
 
                 success: false,
 
                 message:
-                    "Loại tài khoản không được phép đăng ký."
+                    "Chỉ Super Admin mới được cấp tài khoản giảng viên hoặc quản trị."
 
             };
 
         }
+
+        const safeRole = "student";
 
 
         // ====================================================
@@ -624,8 +621,10 @@ export const register = async (
                                 username: code,
                                 password,
                                 fullName,
-                                role: user.role,
+                                role: safeRole,
                                 email: user.email || "",
+                                facultyId: user.facultyId || null,
+                                majorId: user.majorId || null,
                                 faculty: user.faculty || "",
                                 classId: user.classId || null,
                                 className: user.className || ""
@@ -645,7 +644,7 @@ export const register = async (
                             username: code,
                             fullName,
                             name: fullName,
-                            role: user.role
+                            role: safeRole
                         }
                     ),
                     message:

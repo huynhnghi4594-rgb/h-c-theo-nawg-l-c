@@ -87,7 +87,7 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-router.post("/", requireRole("superadmin", "teacher"), async (req, res, next) => {
+router.post("/", requireRole("superadmin"), async (req, res, next) => {
   try {
     const body = req.body || {};
     const role = String(body.role || "student").trim();

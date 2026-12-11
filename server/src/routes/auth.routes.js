@@ -16,7 +16,6 @@ router.post("/login", async (req, res, next) => {
   try {
     const rawCode = String(req.body?.code || req.body?.username || "").trim();
     const password = String(req.body?.password || "");
-    const role = req.body?.role ? String(req.body.role).trim() : null;
 
     if (!rawCode || !password) {
       return res.status(400).json({
@@ -38,14 +37,7 @@ router.post("/login", async (req, res, next) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Sai mã tài khoản, mật khẩu hoặc loại tài khoản.",
-      });
-    }
-
-    if (role && user.role !== role) {
-      return res.status(401).json({
-        success: false,
-        message: "Sai mã tài khoản, mật khẩu hoặc loại tài khoản.",
+        message: "Sai mã tài khoản hoặc mật khẩu.",
       });
     }
 
@@ -53,7 +45,7 @@ router.post("/login", async (req, res, next) => {
     if (!isValidPassword) {
       return res.status(401).json({
         success: false,
-        message: "Sai mã tài khoản, mật khẩu hoặc loại tài khoản.",
+        message: "Sai mã tài khoản hoặc mật khẩu.",
       });
     }
 
@@ -78,14 +70,16 @@ router.post("/login", async (req, res, next) => {
 router.post("/register", async (req, res, next) => {
   try {
     const body = req.body || {};
-    const role = String(body.role || "student").trim();
+    const requestedRole = body.role ? String(body.role).trim().toLowerCase() : "student";
 
-    if (role !== "teacher" && role !== "student") {
-      return res.status(400).json({
+    if (requestedRole !== "student") {
+      return res.status(403).json({
         success: false,
-        message: "Loại tài khoản không được phép đăng ký.",
+        message: "Chỉ Super Admin mới được cấp tài khoản giảng viên hoặc quản trị.",
       });
     }
+
+    const role = "student";
 
     const code = String(
       body.code || body.studentCode || body.teacherCode || body.username || ""

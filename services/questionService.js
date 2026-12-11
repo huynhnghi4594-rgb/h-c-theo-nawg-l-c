@@ -23,6 +23,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
 
 /**
@@ -60,6 +61,16 @@ const sameId = (a, b) => {
  */
 
 export const getAllQuestions = async () => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/questions");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getAllQuestions error:", error);
+            return [];
+        }
+    }
 
     try {
 
@@ -170,6 +181,25 @@ export const saveQuestions = async (
 export const createQuestion = async (
     question
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/questions", {
+                method: "POST",
+                body: question
+            });
+            return {
+                success: true,
+                question: res?.data || null,
+                data: res?.data || null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể tạo câu hỏi."
+            };
+        }
+    }
 
     try {
 
@@ -344,6 +374,16 @@ export const createQuestion = async (
 export const getQuestionById = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/questions/${id}`);
+            return res?.data || null;
+        } catch (error) {
+            console.log("API getQuestionById error:", error);
+            return null;
+        }
+    }
 
     const questions =
         await getAllQuestions();
@@ -666,6 +706,25 @@ export const updateQuestion = async (
     newData
 ) => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/questions/${id}`, {
+                method: "PUT",
+                body: newData
+            });
+            return {
+                success: true,
+                question: res?.data || null,
+                data: res?.data || null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể cập nhật câu hỏi."
+            };
+        }
+    }
+
     try {
 
         const questions =
@@ -775,6 +834,21 @@ export const updateQuestion = async (
 export const deleteQuestion = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/questions/${id}`, { method: "DELETE" });
+            return {
+                success: true,
+                message: "Đã xóa câu hỏi."
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể xóa câu hỏi."
+            };
+        }
+    }
 
     try {
 
@@ -1275,6 +1349,24 @@ export const getQuestionsByIds = async (
 export const duplicateQuestion = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/questions/${id}/duplicate`, {
+                method: "POST"
+            });
+            return {
+                success: true,
+                question: res?.data || null,
+                data: res?.data || null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể nhân bản câu hỏi."
+            };
+        }
+    }
 
     try {
 

@@ -1,1048 +1,387 @@
-/**
- * ============================================================
- * accountService.js
- * ------------------------------------------------------------
- * Quản lý tài khoản
- *
- * Chức năng:
- * - Lấy danh sách tài khoản
- * - Tìm kiếm tài khoản
- * - Lọc theo quyền
- * - Thêm tài khoản
- * - Sửa tài khoản
- * - Xóa tài khoản
- * - Khóa / mở khóa
- * - Đổi mật khẩu
- *
- * Quy tắc:
- * - Super Admin mẫu lấy từ data/users.js
- * - Student / Teacher đăng ký lưu AsyncStorage
- * - Không cho sửa / xóa / khóa Super Admin
- * ============================================================
- */
-
 import users from "../data/users";
-
+import { apiRequest, isApiConfigured } from "./apiClient";
 import {
     getUsers,
     saveUsers
 } from "./storageService";
 
-
-// ============================================================
-// HỖ TRỢ
-// ============================================================
-
 const normalizeId = (id) => {
-
-    if (
-        id === null ||
-        id === undefined
-    ) {
+    if (id === null || id === undefined) {
         return null;
     }
-
     return String(id);
-
 };
-
 
 const isSuperAdmin = (account) => {
-
-    return (
-        account?.role === "superadmin"
-    );
-
+    return account?.role === "superadmin";
 };
-
-
-// ============================================================
-// LẤY TẤT CẢ TÀI KHOẢN
-// ============================================================
 
 export const getAccounts = async () => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/accounts");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API GET ACCOUNTS ERROR:", error);
+            return [];
+        }
+    }
 
     try {
-
-        const registeredUsers =
-            await getUsers();
-
-        const localUsers =
-            Array.isArray(registeredUsers)
-                ? registeredUsers
-                : [];
-
-
-        /*
-         * Gộp:
-         * - users.js
-         * - tài khoản đăng ký
-         *
-         * Nếu trùng username thì ưu tiên
-         * tài khoản trong AsyncStorage.
-         */
-
-        const map =
-            new Map();
-
-
-        // ---------------------------------------------
-        // Tài khoản mẫu
-        // ---------------------------------------------
+        const registeredUsers = await getUsers();
+        const localUsers = Array.isArray(registeredUsers) ? registeredUsers : [];
+        const map = new Map();
 
         users.forEach(account => {
-
             if (account?.username) {
-
-                map.set(
-                    String(
-                        account.username
-                    ).toLowerCase(),
-                    account
-                );
-
+                map.set(String(account.username).toLowerCase(), account);
             }
-
         });
-
-
-        // ---------------------------------------------
-        // Tài khoản lưu AsyncStorage
-        // ---------------------------------------------
 
         localUsers.forEach(account => {
-
             if (account?.username) {
-
-                map.set(
-                    String(
-                        account.username
-                    ).toLowerCase(),
-                    account
-                );
-
+                map.set(String(account.username).toLowerCase(), account);
             }
-
         });
 
-
-        return Array.from(
-            map.values()
-        );
-
+        return Array.from(map.values());
     } catch (error) {
-
-        console.log(
-            "Lỗi lấy danh sách tài khoản:",
-            error
-        );
-
-        return Array.isArray(users)
-            ? [...users]
-            : [];
-
+        console.log("Lỗi lấy danh sách tài khoản:", error);
+        return Array.isArray(users) ? [...users] : [];
     }
-
 };
 
+export const getAccountById = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/accounts/${encodeURIComponent(id)}`);
+            return res?.data || null;
+        } catch (error) {
+            console.log("API GET ACCOUNT BY ID ERROR:", error);
+            return null;
+        }
+    }
 
-// ============================================================
-// LẤY TÀI KHOẢN THEO ID
-// ============================================================
+    const accounts = await getAccounts();
+    const targetId = normalizeId(id);
 
-export const getAccountById = async (
-    id
-) => {
+    return (
+        accounts.find(
+            account => normalizeId(account.id) === targetId
+        ) || null
+    );
+};
 
-    const accounts =
-        await getAccounts();
+export const getAccountByUsername = async (username) => {
+    if (!username) return null;
 
-    const targetId =
-        normalizeId(id);
+    const keyword = String(username).trim().toLowerCase();
+    if (!keyword) return null;
 
+    const accounts = await getAccounts();
 
     return (
         accounts.find(
             account =>
-                normalizeId(
-                    account.id
-                ) === targetId
+                String(account?.username || "").trim().toLowerCase() === keyword
         ) || null
     );
-
 };
 
+export const isUsernameExist = async (username, ignoreId = null) => {
+    if (!username) return false;
 
-// ============================================================
-// LẤY TÀI KHOẢN THEO USERNAME
-// ============================================================
-
-export const getAccountByUsername = async (
-    username
-) => {
-
-    if (!username) {
-
-        return null;
-
-    }
-
-
-    const keyword =
-        String(username)
-            .trim()
-            .toLowerCase();
-
-
-    if (!keyword) {
-
-        return null;
-
-    }
-
-
-    const accounts =
-        await getAccounts();
-
-
-    return (
-        accounts.find(
-            account =>
-                String(
-                    account?.username || ""
-                )
-                    .trim()
-                    .toLowerCase() ===
-                keyword
-        ) || null
-    );
-
-};
-
-
-// ============================================================
-// KIỂM TRA USERNAME ĐÃ TỒN TẠI
-// ============================================================
-
-export const isUsernameExist = async (
-    username,
-    ignoreId = null
-) => {
-
-    if (!username) {
-
-        return false;
-
-    }
-
-
-    const keyword =
-        String(username)
-            .trim()
-            .toLowerCase();
-
-
-    const accounts =
-        await getAccounts();
-
-
+    const keyword = String(username).trim().toLowerCase();
+    const accounts = await getAccounts();
     const ignore =
-        ignoreId !== null &&
-        ignoreId !== undefined
+        ignoreId !== null && ignoreId !== undefined
             ? normalizeId(ignoreId)
             : null;
 
-
     return accounts.some(account => {
-
         const sameUsername =
-            String(
-                account?.username || ""
-            )
-                .trim()
-                .toLowerCase() ===
-            keyword;
-
-
+            String(account?.username || "").trim().toLowerCase() === keyword;
         const sameId =
-            ignore !== null &&
-            normalizeId(
-                account?.id
-            ) === ignore;
-
-
-        return (
-            sameUsername &&
-            !sameId
-        );
-
+            ignore !== null && normalizeId(account?.id) === ignore;
+        return sameUsername && !sameId;
     });
-
 };
 
-
-// ============================================================
-// THÊM TÀI KHOẢN
-// ============================================================
-
-export const addAccount = async (
-    account
-) => {
+export const addAccount = async (account) => {
+    if (isApiConfigured()) {
+        try {
+            if (!account || account.role === "superadmin" || !account.username) {
+                return null;
+            }
+            const res = await apiRequest("/api/accounts", {
+                method: "POST",
+                body: account,
+            });
+            return res?.data || null;
+        } catch (error) {
+            console.log("API ADD ACCOUNT ERROR:", error);
+            return null;
+        }
+    }
 
     try {
-
-        if (!account) {
-
+        if (!account) return null;
+        if (account.role === "superadmin") {
+            console.log("Không thể tạo Super Admin.");
             return null;
-
         }
+        if (!account.username) return null;
 
-
-        // Không cho tạo Super Admin
-
-        if (
-            account.role ===
-            "superadmin"
-        ) {
-
-            console.log(
-                "Không thể tạo Super Admin."
-            );
-
-            return null;
-
-        }
-
-
-        if (!account.username) {
-
-            return null;
-
-        }
-
-
-        // Kiểm tra username
-
-        const exists =
-            await isUsernameExist(
-                account.username
-            );
-
-
+        const exists = await isUsernameExist(account.username);
         if (exists) {
-
-            console.log(
-                "Username đã tồn tại."
-            );
-
+            console.log("Username đã tồn tại.");
             return null;
-
         }
 
-
-        const registeredUsers =
-            await getUsers();
-
-
-        const list =
-            Array.isArray(
-                registeredUsers
-            )
-                ? registeredUsers
-                : [];
-
+        const registeredUsers = await getUsers();
+        const list = Array.isArray(registeredUsers) ? registeredUsers : [];
 
         const newAccount = {
-
             id: Date.now(),
-
             ...account,
-
-            status:
-                account.status ||
-                "active",
-
-            createdAt:
-                account.createdAt ||
-                new Date().toISOString()
-
+            status: account.status || "active",
+            createdAt: account.createdAt || new Date().toISOString()
         };
 
-
-        list.push(
-            newAccount
-        );
-
-
-        const saved =
-            await saveUsers(
-                list
-            );
-
-
-        if (!saved) {
-
-            return null;
-
-        }
-
-
+        list.push(newAccount);
+        const saved = await saveUsers(list);
+        if (!saved) return null;
         return newAccount;
-
     } catch (error) {
-
-        console.log(
-            "Lỗi thêm tài khoản:",
-            error
-        );
-
+        console.log("Lỗi thêm tài khoản:", error);
         return null;
-
     }
-
 };
 
-
-// ============================================================
-// CẬP NHẬT TÀI KHOẢN
-// ============================================================
-
-export const updateAccount = async (
-    id,
-    data
-) => {
+export const updateAccount = async (id, data) => {
+    if (isApiConfigured()) {
+        try {
+            if (!data) return null;
+            const res = await apiRequest(`/api/accounts/${encodeURIComponent(id)}`, {
+                method: "PUT",
+                body: data,
+            });
+            return res?.data || null;
+        } catch (error) {
+            console.log("API UPDATE ACCOUNT ERROR:", error);
+            return null;
+        }
+    }
 
     try {
+        if (!data) return null;
+        const account = await getAccountById(id);
+        if (!account) return null;
+        if (isSuperAdmin(account)) return null;
 
-        if (!data) {
-
-            return null;
-
-        }
-
-
-        const account =
-            await getAccountById(id);
-
-
-        if (!account) {
-
-            return null;
-
-        }
-
-
-        // Không cho sửa Super Admin
-
-        if (
-            isSuperAdmin(account)
-        ) {
-
-            return null;
-
-        }
-
-
-        // Nếu thay username
-        // thì kiểm tra trùng
-
-        if (
-            data.username &&
-            data.username !==
-                account.username
-        ) {
-
-            const exists =
-                await isUsernameExist(
-                    data.username,
-                    id
-                );
-
-
+        if (data.username && data.username !== account.username) {
+            const exists = await isUsernameExist(data.username, id);
             if (exists) {
-
-                console.log(
-                    "Username đã tồn tại."
-                );
-
+                console.log("Username đã tồn tại.");
                 return null;
-
             }
-
         }
 
-
-        const registeredUsers =
-            await getUsers();
-
-
-        const list =
-            Array.isArray(
-                registeredUsers
-            )
-                ? registeredUsers
-                : [];
-
-
-        const index =
-            list.findIndex(
-                item =>
-                    normalizeId(
-                        item.id
-                    ) ===
-                    normalizeId(id)
-            );
-
-
-        /*
-         * Nếu tài khoản chưa nằm trong
-         * AsyncStorage nhưng không phải
-         * Super Admin, thêm bản sao vào.
-         */
+        const registeredUsers = await getUsers();
+        const list = Array.isArray(registeredUsers) ? registeredUsers : [];
+        const index = list.findIndex(
+            item => normalizeId(item.id) === normalizeId(id)
+        );
 
         if (index === -1) {
-
-            const newAccount = {
-
-                ...account,
-
-                ...data,
-
-                id: account.id
-
-            };
-
-
-            list.push(
-                newAccount
-            );
-
-
-            const saved =
-                await saveUsers(
-                    list
-                );
-
-
-            if (!saved) {
-
-                return null;
-
-            }
-
-
-            return newAccount;
-
+            const newAccount = { ...account, ...data, id: account.id };
+            list.push(newAccount);
+            const saved = await saveUsers(list);
+            return saved ? newAccount : null;
         }
 
-
-        // Cập nhật
-
-        list[index] = {
-
-            ...list[index],
-
-            ...data,
-
-            id:
-                list[index].id
-
-        };
-
-
-        const saved =
-            await saveUsers(
-                list
-            );
-
-
-        if (!saved) {
-
-            return null;
-
-        }
-
-
-        return list[index];
-
+        list[index] = { ...list[index], ...data, id: list[index].id };
+        const saved = await saveUsers(list);
+        return saved ? list[index] : null;
     } catch (error) {
-
-        console.log(
-            "Lỗi cập nhật tài khoản:",
-            error
-        );
-
+        console.log("Lỗi cập nhật tài khoản:", error);
         return null;
-
     }
-
 };
 
-
-// ============================================================
-// XÓA TÀI KHOẢN
-// ============================================================
-
-export const deleteAccount = async (
-    id
-) => {
+export const deleteAccount = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/accounts/${encodeURIComponent(id)}`, {
+                method: "DELETE",
+            });
+            return true;
+        } catch (error) {
+            console.log("API DELETE ACCOUNT ERROR:", error);
+            return false;
+        }
+    }
 
     try {
+        const account = await getAccountById(id);
+        if (!account || isSuperAdmin(account)) return false;
 
-        const account =
-            await getAccountById(id);
-
-
-        if (!account) {
-
-            return false;
-
-        }
-
-
-        // Không cho xóa Super Admin
-
-        if (
-            isSuperAdmin(account)
-        ) {
-
-            return false;
-
-        }
-
-
-        const registeredUsers =
-            await getUsers();
-
-
-        const list =
-            Array.isArray(
-                registeredUsers
-            )
-                ? registeredUsers
-                : [];
-
-
-        const newUsers =
-            list.filter(
-                item =>
-                    normalizeId(
-                        item.id
-                    ) !==
-                    normalizeId(id)
-            );
-
-
-        // Không có gì để xóa
-
-        if (
-            newUsers.length ===
-            list.length
-        ) {
-
-            return false;
-
-        }
-
-
-        return await saveUsers(
-            newUsers
+        const registeredUsers = await getUsers();
+        const list = Array.isArray(registeredUsers) ? registeredUsers : [];
+        const newUsers = list.filter(
+            item => normalizeId(item.id) !== normalizeId(id)
         );
 
+        if (newUsers.length === list.length) return false;
+        return await saveUsers(newUsers);
     } catch (error) {
-
-        console.log(
-            "Lỗi xóa tài khoản:",
-            error
-        );
-
+        console.log("Lỗi xóa tài khoản:", error);
         return false;
-
     }
-
 };
 
-
-// ============================================================
-// TÌM KIẾM TÀI KHOẢN
-// ============================================================
-
-export const searchAccount = async (
-    keyword
-) => {
-
-    const accounts =
-        await getAccounts();
-
-
-    const search =
-        String(
-            keyword || ""
-        )
-            .trim()
-            .toLowerCase();
-
-
-    if (!search) {
-
-        return accounts;
-
-    }
-
-
-    return accounts.filter(
-        account => {
-
-            const fullname =
-                String(
-                    account?.fullname ||
-                    account?.fullName ||
-                    account?.name ||
-                    ""
-                )
-                    .toLowerCase();
-
-
-            const username =
-                String(
-                    account?.username ||
-                    ""
-                )
-                    .toLowerCase();
-
-
-            const code =
-                String(
-                    account?.code ||
-                    account?.studentCode ||
-                    account?.studentId ||
-                    account?.teacherCode ||
-                    ""
-                )
-                    .toLowerCase();
-
-
-            const email =
-                String(
-                    account?.email ||
-                    ""
-                )
-                    .toLowerCase();
-
-
-            return (
-
-                fullname.includes(
-                    search
-                ) ||
-
-                username.includes(
-                    search
-                ) ||
-
-                code.includes(
-                    search
-                ) ||
-
-                email.includes(
-                    search
-                )
-
-            );
-
+export const searchAccount = async (keyword) => {
+    if (isApiConfigured()) {
+        try {
+            const search = String(keyword || "").trim();
+            const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+            const res = await apiRequest(`/api/accounts${qs}`);
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API SEARCH ACCOUNT ERROR:", error);
+            return [];
         }
-    );
-
-};
-
-
-// ============================================================
-// LỌC THEO ROLE
-// ============================================================
-
-export const getAccountByRole = async (
-    role
-) => {
-
-    if (!role) {
-
-        return [];
-
     }
 
+    const accounts = await getAccounts();
+    const search = String(keyword || "").trim().toLowerCase();
+    if (!search) return accounts;
 
-    const accounts =
-        await getAccounts();
+    return accounts.filter(account => {
+        const fullname = String(
+            account?.fullname || account?.fullName || account?.name || ""
+        ).toLowerCase();
+        const username = String(account?.username || "").toLowerCase();
+        const code = String(
+            account?.code || account?.studentCode || account?.studentId || account?.teacherCode || ""
+        ).toLowerCase();
+        const email = String(account?.email || "").toLowerCase();
 
-
-    return accounts.filter(
-        account =>
-            account?.role === role
-    );
-
+        return (
+            fullname.includes(search) ||
+            username.includes(search) ||
+            code.includes(search) ||
+            email.includes(search)
+        );
+    });
 };
 
+export const getAccountByRole = async (role) => {
+    if (!role) return [];
 
-// ============================================================
-// ĐẾM TỔNG TÀI KHOẢN
-// ============================================================
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/accounts?role=${encodeURIComponent(role)}`);
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API GET ACCOUNT BY ROLE ERROR:", error);
+            return [];
+        }
+    }
+
+    const accounts = await getAccounts();
+    return accounts.filter(account => account?.role === role);
+};
 
 export const countAccount = async () => {
-
-    const accounts =
-        await getAccounts();
-
+    const accounts = await getAccounts();
     return accounts.length;
-
 };
-
-
-// ============================================================
-// ĐẾM STUDENT
-// ============================================================
 
 export const countStudent = async () => {
-
-    const accounts =
-        await getAccountByRole(
-            "student"
-        );
-
+    const accounts = await getAccountByRole("student");
     return accounts.length;
-
 };
-
-
-// ============================================================
-// ĐẾM TEACHER
-// ============================================================
 
 export const countTeacher = async () => {
-
-    const accounts =
-        await getAccountByRole(
-            "teacher"
-        );
-
+    const accounts = await getAccountByRole("teacher");
     return accounts.length;
-
 };
-
-
-// ============================================================
-// ĐẾM SUPER ADMIN
-// ============================================================
 
 export const countSuperAdmin = async () => {
-
-    const accounts =
-        await getAccountByRole(
-            "superadmin"
-        );
-
+    const accounts = await getAccountByRole("superadmin");
     return accounts.length;
-
 };
 
+export const changePassword = async (id, newPassword) => {
+    if (!newPassword) return false;
+    const password = String(newPassword).trim();
+    if (password.length < 4) return false;
 
-// ============================================================
-// ĐỔI MẬT KHẨU
-// ============================================================
+    const account = await getAccountById(id);
+    if (!account || isSuperAdmin(account)) return false;
 
-export const changePassword = async (
-    id,
-    newPassword
-) => {
-
-    if (!newPassword) {
-
-        return false;
-
-    }
-
-
-    const password =
-        String(newPassword).trim();
-
-
-    if (password.length < 4) {
-
-        return false;
-
-    }
-
-
-    const account =
-        await getAccountById(id);
-
-
-    if (!account) {
-
-        return false;
-
-    }
-
-
-    // Không cho đổi mật khẩu Super Admin
-
-    if (
-        isSuperAdmin(account)
-    ) {
-
-        return false;
-
-    }
-
-
-    const result =
-        await updateAccount(
-
-            id,
-
-            {
-                password
-            }
-
-        );
-
-
+    const result = await updateAccount(id, { password });
     return !!result;
-
 };
 
-
-// ============================================================
-// KHÓA TÀI KHOẢN
-// ============================================================
-
-export const lockAccount = async (
-    id
-) => {
-
-    const account =
-        await getAccountById(id);
-
-
-    if (!account) {
-
-        return false;
-
+export const lockAccount = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/accounts/${encodeURIComponent(id)}/status`, {
+                method: "PATCH",
+                body: { status: "locked" },
+            });
+            return true;
+        } catch (error) {
+            console.log("API LOCK ACCOUNT ERROR:", error);
+            return false;
+        }
     }
 
-
-    if (
-        isSuperAdmin(account)
-    ) {
-
-        return false;
-
-    }
-
-
-    const result =
-        await updateAccount(
-
-            id,
-
-            {
-                status: "locked"
-            }
-
-        );
-
-
+    const account = await getAccountById(id);
+    if (!account || isSuperAdmin(account)) return false;
+    const result = await updateAccount(id, { status: "locked" });
     return !!result;
-
 };
 
-
-// ============================================================
-// MỞ KHÓA TÀI KHOẢN
-// ============================================================
-
-export const unlockAccount = async (
-    id
-) => {
-
-    const account =
-        await getAccountById(id);
-
-
-    if (!account) {
-
-        return false;
-
+export const unlockAccount = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/accounts/${encodeURIComponent(id)}/status`, {
+                method: "PATCH",
+                body: { status: "active" },
+            });
+            return true;
+        } catch (error) {
+            console.log("API UNLOCK ACCOUNT ERROR:", error);
+            return false;
+        }
     }
 
-
-    if (
-        isSuperAdmin(account)
-    ) {
-
-        return false;
-
-    }
-
-
-    const result =
-        await updateAccount(
-
-            id,
-
-            {
-                status: "active"
-            }
-
-        );
-
-
+    const account = await getAccountById(id);
+    if (!account || isSuperAdmin(account)) return false;
+    const result = await updateAccount(id, { status: "active" });
     return !!result;
-
 };
 
+export const isAccountLocked = async (id) => {
+    const account = await getAccountById(id);
+    if (!account) return false;
+    return account.status === "locked";
+};
 
-// ============================================================
-// KIỂM TRA TÀI KHOẢN BỊ KHÓA
-// ============================================================
-
-export const isAccountLocked = async (
-    id
-) => {
-
-    const account =
-        await getAccountById(id);
-
-
-    if (!account) {
-
-        return false;
-
+export const getAccountsByStatus = async (status) => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/accounts?status=${encodeURIComponent(status)}`);
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API GET ACCOUNTS BY STATUS ERROR:", error);
+            return [];
+        }
     }
 
-
-    return (
-        account.status ===
-        "locked"
-    );
-
-};
-
-
-// ============================================================
-// LẤY TÀI KHOẢN THEO TRẠNG THÁI
-// ============================================================
-
-export const getAccountsByStatus = async (
-    status
-) => {
-
-    const accounts =
-        await getAccounts();
-
-
-    return accounts.filter(
-        account =>
-            account?.status === status
-    );
-
+    const accounts = await getAccounts();
+    return accounts.filter(account => account?.status === status);
 };

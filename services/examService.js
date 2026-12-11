@@ -21,6 +21,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
 
 // ==========================================================
@@ -292,6 +293,17 @@ const normalizeExam = (exam = {}) => {
 
 export const getExams = async () => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/exams");
+            const list = Array.isArray(res?.data) ? res.data : [];
+            return list.map(exam => normalizeExam(exam));
+        } catch (error) {
+            console.log("API getExams error:", error);
+            return [];
+        }
+    }
+
     try {
 
         const data =
@@ -371,6 +383,16 @@ export const saveExams = async (exams) => {
 
 export const getExamById = async (id) => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/exams/${id}`);
+            return res?.data ? normalizeExam(res.data) : null;
+        } catch (error) {
+            console.log("API getExamById error:", error);
+            return null;
+        }
+    }
+
     const exams =
         await getExams();
 
@@ -397,6 +419,18 @@ export const getExamById = async (id) => {
 // ==========================================================
 
 export const getExamByCode = async (examCode) => {
+
+    if (isApiConfigured()) {
+        try {
+            const code = normalizeExamCode(examCode);
+            if (!code) return null;
+            const res = await apiRequest(`/api/exams/code/${encodeURIComponent(code)}`);
+            return res?.data ? normalizeExam(res.data) : null;
+        } catch (error) {
+            console.log("API getExamByCode error:", error);
+            return null;
+        }
+    }
 
     try {
 
@@ -485,6 +519,26 @@ export const isExamCodeExist = async (
 // ==========================================================
 
 export const addExam = async (exam) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/exams", {
+                method: "POST",
+                body: exam
+            });
+            return {
+                success: true,
+                message: "Tạo đề kiểm tra thành công.",
+                data: res?.data ? normalizeExam(res.data) : null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể tạo đề kiểm tra.",
+                data: null
+            };
+        }
+    }
 
     try {
 
@@ -676,6 +730,26 @@ export const updateExam = async (
     id,
     data
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/exams/${id}`, {
+                method: "PUT",
+                body: data
+            });
+            return {
+                success: true,
+                message: "Cập nhật đề thành công.",
+                data: res?.data ? normalizeExam(res.data) : null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể cập nhật đề.",
+                data: null
+            };
+        }
+    }
 
     try {
 
@@ -896,6 +970,21 @@ export const updateExam = async (
 export const deleteExam = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/exams/${id}`, { method: "DELETE" });
+            return {
+                success: true,
+                message: "Xóa đề thành công."
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể xóa đề."
+            };
+        }
+    }
 
     try {
 

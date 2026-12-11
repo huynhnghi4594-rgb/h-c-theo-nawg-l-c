@@ -3,7 +3,10 @@ import React, { useCallback, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Keyboard,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     Pressable,
     SafeAreaView,
     ScrollView,
@@ -11,6 +14,7 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
+    TouchableWithoutFeedback,
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -906,19 +910,33 @@ export default function CreateExamScreen({
             style={styles.container}
         >
 
-            <ScrollView
-
-                showsVerticalScrollIndicator={
-                    false
-                }
-
-                keyboardShouldPersistTaps="handled"
-
-                contentContainerStyle={
-                    styles.scroll
-                }
-
+            <KeyboardAvoidingView
+                style={styles.container}
+                enabled={Platform.OS === "android"}
+                behavior="height"
             >
+
+                <ScrollView
+
+                    showsVerticalScrollIndicator={
+                        false
+                    }
+
+                    keyboardShouldPersistTaps="handled"
+
+                    keyboardDismissMode="on-drag"
+
+                    automaticallyAdjustKeyboardInsets={true}
+
+                    contentContainerStyle={
+                        styles.scroll
+                    }
+
+                >
+
+                    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+
+                        <View style={{ flex: 1 }}>
 
                 {/* ==================================================
                     HEADER
@@ -1345,7 +1363,13 @@ export default function CreateExamScreen({
 
                 </View>
 
-            </ScrollView>
+                        </View>
+
+                    </TouchableWithoutFeedback>
+
+                </ScrollView>
+
+            </KeyboardAvoidingView>
 
             <Modal
                 animationType="fade"

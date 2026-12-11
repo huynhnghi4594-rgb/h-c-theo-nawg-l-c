@@ -29,6 +29,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
 
 // ============================================================
@@ -45,6 +46,16 @@ const ASSIGNMENT_PROGRESS_KEY =
 // ============================================================
 
 export const getAssignments = async () => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/assignments");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getAssignments error:", error);
+            return [];
+        }
+    }
 
     try {
 
@@ -125,6 +136,25 @@ export const saveAssignments = async (
 export const createAssignment = async (
     assignment
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/assignments", {
+                method: "POST",
+                body: assignment
+            });
+            return {
+                success: true,
+                assignment: res?.data || null,
+                data: res?.data || null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể giao bài."
+            };
+        }
+    }
 
     try {
 
@@ -385,6 +415,16 @@ export const createAssignment = async (
 export const getAssignmentById = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/assignments/${id}`);
+            return res?.data || null;
+        } catch (error) {
+            console.log("API getAssignmentById error:", error);
+            return null;
+        }
+    }
 
     const assignments =
         await getAssignments();
@@ -1073,6 +1113,26 @@ export const updateAssignment = async (
     data
 ) => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/assignments/${id}`, {
+                method: "PUT",
+                body: data
+            });
+            return {
+                success: true,
+                assignment: res?.data || null,
+                data: res?.data || null,
+                message: "Cập nhật thành công."
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể cập nhật bài giao."
+            };
+        }
+    }
+
     try {
 
         const assignments =
@@ -1178,6 +1238,21 @@ export const updateAssignment = async (
 export const deleteAssignment = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/assignments/${id}`, { method: "DELETE" });
+            return {
+                success: true,
+                message: "Đã xóa bài giao."
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể xóa bài giao."
+            };
+        }
+    }
 
     try {
 

@@ -19,6 +19,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
 import {
     getLevelByScore,
@@ -43,6 +44,16 @@ const PROGRESS_KEY = "@DOAN2_PROGRESS";
  */
 
 export const getProgress = async () => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/adaptive/progress");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getProgress error:", error);
+            return [];
+        }
+    }
 
     try {
 
@@ -178,6 +189,18 @@ export const getProgressByStudent = async (
     studentId
 ) => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(
+                `/api/adaptive/progress?studentId=${encodeURIComponent(String(studentId || ""))}`
+            );
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getProgressByStudent error:", error);
+            return [];
+        }
+    }
+
     const progress =
         await getProgress();
 
@@ -203,6 +226,18 @@ export const getProgressByStudent = async (
 export const getProgressBySubject = async (
     subjectId
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(
+                `/api/adaptive/progress?subjectId=${encodeURIComponent(String(subjectId || ""))}`
+            );
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getProgressBySubject error:", error);
+            return [];
+        }
+    }
 
     const progress =
         await getProgress();

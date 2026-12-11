@@ -52,6 +52,11 @@ import {
     getAssignmentById
 } from "./assignmentService";
 
+import {
+    apiRequest,
+    isApiConfigured
+} from "./apiClient";
+
 
 // ============================================================
 // HÀM CHUYỂN ID VỀ STRING ĐỂ SO SÁNH AN TOÀN
@@ -90,8 +95,70 @@ export const submitExam = async ({
     classId,
     questions,
     answers,
-    autoSubmitted = false
+    autoSubmitted = false,
+    attemptId = null
 }) => {
+
+    if (isApiConfigured()) {
+        try {
+            let activeAttemptId = attemptId;
+            if (!activeAttemptId) {
+                if (!examId) {
+                    return {
+                        success: false,
+                        message: "Không xác định được đề kiểm tra."
+                    };
+                }
+                const started = await apiRequest("/api/attempts/start", {
+                    method: "POST",
+                    body: {
+                        examId,
+                        assignmentId: assignmentId ?? null
+                    }
+                });
+                activeAttemptId = started?.data?.attempt?.id || null;
+            }
+
+            if (!activeAttemptId) {
+                return {
+                    success: false,
+                    message: "Không thể khởi tạo lượt làm bài."
+                };
+            }
+
+            const finalAnswers =
+                answers && typeof answers === "object" ? answers : {};
+
+            const submitted = await apiRequest(
+                `/api/attempts/${activeAttemptId}/submit`,
+                {
+                    method: "POST",
+                    body: { answers: finalAnswers }
+                }
+            );
+
+            const resultObj = submitted?.data?.result || null;
+            return {
+                success: true,
+                result: resultObj,
+                attempt: submitted?.data?.attempt || null,
+                progress: submitted?.data?.progress || null,
+                learningPath: submitted?.data?.learningPath || null,
+                recommendation: submitted?.data?.recommendation || null,
+                score: Number(resultObj?.score || 0),
+                correctCount: Number(resultObj?.correctCount || 0),
+                totalQuestion: Number(resultObj?.totalQuestion || 0),
+                level: resultObj?.level || null,
+                autoSubmitted:
+                    resultObj?.status === "auto_submitted" || Boolean(autoSubmitted)
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể nộp bài."
+            };
+        }
+    }
 
     try {
 
@@ -595,6 +662,39 @@ export const prepareExam = async ({
     assignmentId
 }) => {
 
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/attempts/start", {
+                method: "POST",
+                body: {
+                    examId,
+                    assignmentId: assignmentId ?? null
+                }
+            });
+
+            const payload = res?.data || {};
+            const questions = Array.isArray(payload.questions)
+                ? payload.questions
+                : [];
+            const exam = payload.exam || null;
+
+            return {
+                success: true,
+                attempt: payload.attempt || null,
+                exam,
+                assignment: assignmentId ? { id: assignmentId } : null,
+                questions,
+                totalQuestion: questions.length,
+                duration: Number(exam?.duration ?? 30)
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể mở đề."
+            };
+        }
+    }
+
     try {
 
         // ====================================================
@@ -1006,6 +1106,31 @@ export const getRemainingTime = (
 // ============================================================
 // MILLISECOND → MM:SS
 // ============================================================
+
+export const saveAttemptAnswers = async (
+    attemptId,
+    answers = {}
+) => {
+    if (!isApiConfigured() || !attemptId) {
+        return { success: false };
+    }
+
+    try {
+        const res = await apiRequest(`/api/attempts/${attemptId}/answers`, {
+            method: "PATCH",
+            body: { answers }
+        });
+        return {
+            success: true,
+            attempt: res?.data || null
+        };
+    } catch (error) {
+        return {
+            success: false,
+            message: error?.message || "Không thể lưu đáp án."
+        };
+    }
+};
 
 export const formatRemainingTime = (
     milliseconds

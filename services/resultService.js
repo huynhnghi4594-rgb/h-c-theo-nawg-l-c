@@ -21,6 +21,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
 
 // ============================================================
@@ -35,6 +36,16 @@ const RESULTS_KEY = "@DOAN2_RESULTS";
 // ============================================================
 
 export const getResults = async () => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/results");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API getResults error:", error);
+            return [];
+        }
+    }
 
     try {
 
@@ -228,6 +239,52 @@ export const createResult = async (
     data
 ) => {
 
+    if (isApiConfigured()) {
+        try {
+            if (!data?.examId && !data?.attemptId) {
+                return {
+                    success: false,
+                    message: "Thiếu examId hoặc attemptId."
+                };
+            }
+
+            let attemptId = data.attemptId;
+            if (!attemptId) {
+                const started = await apiRequest("/api/attempts/start", {
+                    method: "POST",
+                    body: {
+                        examId: data.examId,
+                        assignmentId: data.assignmentId ?? null
+                    }
+                });
+                attemptId = started?.data?.attempt?.id;
+            }
+
+            if (!attemptId) {
+                return {
+                    success: false,
+                    message: "Không thể khởi tạo lượt làm bài trên máy chủ."
+                };
+            }
+
+            const submitted = await apiRequest(`/api/attempts/${attemptId}/submit`, {
+                method: "POST",
+                body: { answers: data.answers || {} }
+            });
+
+            return {
+                success: true,
+                result: submitted?.data?.result || null,
+                data: submitted?.data || null
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể lưu kết quả."
+            };
+        }
+    }
+
     try {
 
         if (!data) {
@@ -410,6 +467,16 @@ export const createResult = async (
 export const getResultById = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/results/${id}`);
+            return res?.data || null;
+        } catch (error) {
+            console.log("API getResultById error:", error);
+            return null;
+        }
+    }
 
     const results =
         await getResults();
@@ -725,6 +792,21 @@ export const getLatestResult = async (
 export const deleteResult = async (
     id
 ) => {
+
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/results/${id}`, { method: "DELETE" });
+            return {
+                success: true,
+                message: "Xóa kết quả thành công."
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error?.message || "Không thể xóa kết quả."
+            };
+        }
+    }
 
     try {
 

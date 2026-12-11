@@ -1,1002 +1,345 @@
-/**
- * ============================================================
- * notificationService.js
- * ------------------------------------------------------------
- * QUẢN LÝ THÔNG BÁO
- *
- * Chức năng:
- *
- * - Lấy thông báo
- * - Thêm thông báo
- * - Cập nhật thông báo
- * - Xóa thông báo
- * - Đánh dấu đã đọc
- * - Đánh dấu tất cả đã đọc
- * - Lấy thông báo chưa đọc
- * - Tìm kiếm
- * - Lọc theo người nhận
- * - Đếm thông báo
- * - Đếm thông báo chưa đọc
- * - Xóa toàn bộ
- *
- * Dữ liệu được lưu bằng AsyncStorage.
- *
- * ============================================================
- */
-
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiRequest, isApiConfigured } from "./apiClient";
 
-
-// ============================================================
-// STORAGE KEY
-// ============================================================
-
-const NOTIFICATIONS_KEY =
-    "@DOAN2_NOTIFICATIONS";
-
-
-// ============================================================
-// DỮ LIỆU MẪU
-// ============================================================
+const NOTIFICATIONS_KEY = "@DOAN2_NOTIFICATIONS";
 
 const DEFAULT_NOTIFICATIONS = [
-
     {
         id: 1,
-
-        title:
-            "Thông báo bài kiểm tra",
-
-        message:
-            "Bạn có bài kiểm tra Java lúc 08:00",
-
-        receiver:
-            "student",
-
-        receiverId:
-            null,
-
-        type:
-            "exam",
-
-        isRead:
-            false,
-
-        createdAt:
-            new Date().toISOString()
-
+        title: "Thông báo bài kiểm tra",
+        message: "Bạn có bài kiểm tra Java lúc 08:00",
+        receiver: "student",
+        receiverId: null,
+        type: "exam",
+        isRead: false,
+        createdAt: new Date().toISOString()
     },
-
-
     {
         id: 2,
-
-        title:
-            "Thông báo hệ thống",
-
-        message:
-            "Giảng viên vừa đăng tài liệu mới.",
-
-        receiver:
-            "student",
-
-        receiverId:
-            null,
-
-        type:
-            "system",
-
-        isRead:
-            false,
-
-        createdAt:
-            new Date().toISOString()
-
+        title: "Thông báo hệ thống",
+        message: "Giảng viên vừa đăng tài liệu mới.",
+        receiver: "student",
+        receiverId: null,
+        type: "system",
+        isRead: false,
+        createdAt: new Date().toISOString()
     }
-
 ];
 
-
-// ============================================================
-// LẤY TOÀN BỘ THÔNG BÁO
-// ============================================================
-
 export const getNotifications = async () => {
-
-    try {
-
-        const data =
-            await AsyncStorage.getItem(
-                NOTIFICATIONS_KEY
-            );
-
-
-        if (!data) {
-
-            return DEFAULT_NOTIFICATIONS;
-
-        }
-
-
-        const notifications =
-            JSON.parse(data);
-
-
-        if (!Array.isArray(notifications)) {
-
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/notifications");
+            return Array.isArray(res?.data) ? res.data : [];
+        } catch (error) {
+            console.log("API GET NOTIFICATIONS ERROR:", error);
             return [];
-
         }
+    }
 
-
-        return notifications;
-
+    try {
+        const data = await AsyncStorage.getItem(NOTIFICATIONS_KEY);
+        if (!data) return DEFAULT_NOTIFICATIONS;
+        const notifications = JSON.parse(data);
+        return Array.isArray(notifications) ? notifications : [];
     } catch (error) {
-
-        console.log(
-            "Lỗi lấy thông báo:",
-            error
-        );
-
+        console.log("Lỗi lấy thông báo:", error);
         return [];
-
     }
-
 };
 
-
-// ============================================================
-// LƯU TOÀN BỘ THÔNG BÁO
-// ============================================================
-
-export const saveNotifications = async (
-    notifications
-) => {
-
+export const saveNotifications = async (notifications) => {
     try {
-
-        await AsyncStorage.setItem(
-
-            NOTIFICATIONS_KEY,
-
-            JSON.stringify(
-                notifications
-            )
-
-        );
-
-
+        await AsyncStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(notifications));
         return true;
-
     } catch (error) {
-
-        console.log(
-            "Lỗi lưu thông báo:",
-            error
-        );
-
+        console.log("Lỗi lưu thông báo:", error);
         return false;
+    }
+};
 
+export const getNotificationById = async (id) => {
+    const notifications = await getNotifications();
+    return notifications.find(item => String(item.id) === String(id)) || null;
+};
+
+export const addNotification = async (notification) => {
+    if (!notification) return null;
+
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/notifications", {
+                method: "POST",
+                body: {
+                    title: notification.title || "Thông báo",
+                    message: notification.message || "",
+                    receiver: notification.receiver || "all",
+                    receiverId: notification.receiverId || null,
+                    type: notification.type || "system",
+                },
+            });
+            return res?.data || null;
+        } catch (error) {
+            console.log("API ADD NOTIFICATION ERROR:", error);
+            return null;
+        }
     }
 
-};
-
-
-// ============================================================
-// LẤY THÔNG BÁO THEO ID
-// ============================================================
-
-export const getNotificationById = async (
-    id
-) => {
-
-    const notifications =
-        await getNotifications();
-
-
-    return (
-
-        notifications.find(
-
-            item =>
-                String(item.id) ===
-                String(id)
-
-        ) || null
-
-    );
-
-};
-
-
-// ============================================================
-// THÊM THÔNG BÁO
-// ============================================================
-
-export const addNotification = async (
-    notification
-) => {
-
     try {
-
-        if (!notification) {
-
-            return null;
-
-        }
-
-
-        const notifications =
-            await getNotifications();
-
-
+        const notifications = await getNotifications();
         const newNotification = {
-
-            id:
-                Date.now(),
-
-            title:
-                notification.title ||
-                "Thông báo",
-
-            message:
-                notification.message ||
-                "",
-
-            receiver:
-                notification.receiver ||
-                "all",
-
-            receiverId:
-                notification.receiverId ||
-                null,
-
-            type:
-                notification.type ||
-                "system",
-
-            isRead:
-                false,
-
-            createdAt:
-                new Date().toISOString(),
-
+            title: notification.title || "Thông báo",
+            message: notification.message || "",
+            receiver: notification.receiver || "all",
+            receiverId: notification.receiverId || null,
+            type: notification.type || "system",
             ...notification,
-
-            // Không cho dữ liệu bên ngoài
-            // ghi đè các giá trị quan trọng
-
-            id:
-                Date.now(),
-
-            isRead:
-                false,
-
-            createdAt:
-                new Date().toISOString()
-
+            id: Date.now(),
+            isRead: false,
+            createdAt: new Date().toISOString()
         };
 
-
-        notifications.unshift(
-            newNotification
-        );
-
-
-        const saved =
-            await saveNotifications(
-                notifications
-            );
-
-
-        if (!saved) {
-
-            return null;
-
-        }
-
-
-        return newNotification;
-
+        notifications.unshift(newNotification);
+        const saved = await saveNotifications(notifications);
+        return saved ? newNotification : null;
     } catch (error) {
-
-        console.log(
-            "Lỗi thêm thông báo:",
-            error
-        );
-
+        console.log("Lỗi thêm thông báo:", error);
         return null;
-
     }
-
 };
 
-
-// ============================================================
-// CẬP NHẬT THÔNG BÁO
-// ============================================================
-
-export const updateNotification = async (
-    id,
-    data
-) => {
+export const updateNotification = async (id, data) => {
+    if (isApiConfigured() && data && typeof data.isRead === "boolean") {
+        return data.isRead ? markAsRead(id) : markAsUnread(id);
+    }
 
     try {
-
-        const notifications =
-            await getNotifications();
-
-
-        const index =
-            notifications.findIndex(
-
-                item =>
-                    String(item.id) ===
-                    String(id)
-
-            );
-
-
-        if (index === -1) {
-
-            return null;
-
-        }
-
+        const notifications = await getNotifications();
+        const index = notifications.findIndex(item => String(item.id) === String(id));
+        if (index === -1) return null;
 
         notifications[index] = {
-
             ...notifications[index],
-
             ...data,
-
-            id:
-                notifications[index].id
-
+            id: notifications[index].id
         };
 
-
-        const saved =
-            await saveNotifications(
-                notifications
-            );
-
-
-        if (!saved) {
-
-            return null;
-
-        }
-
-
-        return notifications[index];
-
+        const saved = await saveNotifications(notifications);
+        return saved ? notifications[index] : null;
     } catch (error) {
-
-        console.log(
-            "Lỗi cập nhật thông báo:",
-            error
-        );
-
+        console.log("Lỗi cập nhật thông báo:", error);
         return null;
-
     }
-
 };
 
-
-// ============================================================
-// XÓA THÔNG BÁO
-// ============================================================
-
-export const deleteNotification = async (
-    id
-) => {
+export const deleteNotification = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            await apiRequest(`/api/notifications/${encodeURIComponent(id)}`, {
+                method: "DELETE",
+            });
+            return true;
+        } catch (error) {
+            console.log("API DELETE NOTIFICATION ERROR:", error);
+            return false;
+        }
+    }
 
     try {
-
-        const notifications =
-            await getNotifications();
-
-
-        const newNotifications =
-            notifications.filter(
-
-                item =>
-                    String(item.id) !==
-                    String(id)
-
-            );
-
-
-        const saved =
-            await saveNotifications(
-                newNotifications
-            );
-
-
-        return saved;
-
+        const notifications = await getNotifications();
+        const newNotifications = notifications.filter(item => String(item.id) !== String(id));
+        return await saveNotifications(newNotifications);
     } catch (error) {
-
-        console.log(
-            "Lỗi xóa thông báo:",
-            error
-        );
-
+        console.log("Lỗi xóa thông báo:", error);
         return false;
+    }
+};
 
+export const markAsRead = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/notifications/${encodeURIComponent(id)}/read`, {
+                method: "PATCH",
+            });
+            return res?.data || null;
+        } catch (error) {
+            console.log("API MARK READ ERROR:", error);
+            return null;
+        }
     }
 
+    return await updateNotification(id, { isRead: true });
 };
 
-
-// ============================================================
-// ĐÁNH DẤU ĐÃ ĐỌC
-// ============================================================
-
-export const markAsRead = async (
-    id
-) => {
-
-    return await updateNotification(
-
-        id,
-
-        {
-            isRead: true
+export const markAsUnread = async (id) => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest(`/api/notifications/${encodeURIComponent(id)}/unread`, {
+                method: "PATCH",
+            });
+            return res?.data || null;
+        } catch (error) {
+            console.log("API MARK UNREAD ERROR:", error);
+            return null;
         }
+    }
 
-    );
-
+    return await updateNotification(id, { isRead: false });
 };
 
-
-// ============================================================
-// ĐÁNH DẤU CHƯA ĐỌC
-// ============================================================
-
-export const markAsUnread = async (
-    id
-) => {
-
-    return await updateNotification(
-
-        id,
-
-        {
-            isRead: false
+export const markAllAsRead = async (receiver = null, receiverId = null) => {
+    if (isApiConfigured()) {
+        try {
+            await apiRequest("/api/notifications/read-all", {
+                method: "PATCH",
+            });
+            return true;
+        } catch (error) {
+            console.log("API MARK ALL READ ERROR:", error);
+            return false;
         }
-
-    );
-
-};
-
-
-// ============================================================
-// ĐÁNH DẤU TẤT CẢ ĐÃ ĐỌC
-// ============================================================
-
-export const markAllAsRead = async (
-    receiver = null,
-    receiverId = null
-) => {
+    }
 
     try {
-
-        const notifications =
-            await getNotifications();
-
-
-        const updated =
-            notifications.map(
-
-                item => {
-
-                    // Không truyền receiver
-                    // => đánh dấu tất cả
-
-                    if (
-                        !receiver &&
-                        !receiverId
-                    ) {
-
-                        return {
-
-                            ...item,
-
-                            isRead: true
-
-                        };
-
-                    }
-
-
-                    // Lọc theo receiver
-
-                    const matchReceiver =
-                        !receiver ||
-                        item.receiver ===
-                            receiver;
-
-
-                    // Lọc theo receiverId
-
-                    const matchReceiverId =
-                        !receiverId ||
-                        String(
-                            item.receiverId
-                        ) ===
-                        String(
-                            receiverId
-                        );
-
-
-                    if (
-                        matchReceiver &&
-                        matchReceiverId
-                    ) {
-
-                        return {
-
-                            ...item,
-
-                            isRead: true
-
-                        };
-
-                    }
-
-
-                    return item;
-
-                }
-
-            );
-
-
-        return await saveNotifications(
-            updated
-        );
-
-    } catch (error) {
-
-        console.log(
-            "Lỗi đánh dấu tất cả đã đọc:",
-            error
-        );
-
-        return false;
-
-    }
-
-};
-
-
-// ============================================================
-// LẤY THÔNG BÁO CHƯA ĐỌC
-// ============================================================
-
-export const getUnreadNotifications =
-async (
-    receiver = null,
-    receiverId = null
-) => {
-
-    const notifications =
-        await getNotifications();
-
-
-    return notifications.filter(
-
-        item => {
-
-            if (item.isRead) {
-
-                return false;
-
+        const notifications = await getNotifications();
+        const updated = notifications.map(item => {
+            if (!receiver && !receiverId) {
+                return { ...item, isRead: true };
             }
-
-
-            const matchReceiver =
-                !receiver ||
-                item.receiver ===
-                    receiver;
-
-
+            const matchReceiver = !receiver || item.receiver === receiver;
             const matchReceiverId =
-                !receiverId ||
-                String(
-                    item.receiverId
-                ) ===
-                String(
-                    receiverId
-                );
+                !receiverId || String(item.receiverId) === String(receiverId);
 
-
-            return (
-                matchReceiver &&
-                matchReceiverId
-            );
-
-        }
-
-    );
-
-};
-
-
-// ============================================================
-// LẤY THÔNG BÁO THEO NGƯỜI NHẬN
-// ============================================================
-//
-// Ví dụ:
-//
-// getNotificationsByReceiver("student")
-//
-// hoặc:
-//
-// getNotificationsByReceiver(
-//     "student",
-//     10
-// )
-//
-// ============================================================
-
-export const getNotificationsByReceiver =
-async (
-    receiver,
-    receiverId = null
-) => {
-
-    const notifications =
-        await getNotifications();
-
-
-    return notifications.filter(
-
-        item => {
-
-            const matchReceiver =
-                item.receiver ===
-                receiver;
-
-
-            if (!receiverId) {
-
-                return matchReceiver;
-
+            if (matchReceiver && matchReceiverId) {
+                return { ...item, isRead: true };
             }
+            return item;
+        });
 
+        return await saveNotifications(updated);
+    } catch (error) {
+        console.log("Lỗi đánh dấu tất cả đã đọc:", error);
+        return false;
+    }
+};
 
-            return (
+export const getUnreadNotifications = async (receiver = null, receiverId = null) => {
+    const notifications = await getNotifications();
+    return notifications.filter(item => {
+        if (item.isRead) return false;
+        const matchReceiver = !receiver || item.receiver === receiver;
+        const matchReceiverId =
+            !receiverId || String(item.receiverId) === String(receiverId);
+        return matchReceiver && matchReceiverId;
+    });
+};
 
-                matchReceiver &&
+export const getNotificationsByReceiver = async (receiver, receiverId = null) => {
+    const notifications = await getNotifications();
+    return notifications.filter(item => {
+        const matchReceiver = item.receiver === receiver || item.receiver === "all";
+        if (!receiverId) return matchReceiver;
+        return (
+            matchReceiver &&
+            (item.receiverId === null || String(item.receiverId) === String(receiverId))
+        );
+    });
+};
 
-                (
-                    item.receiverId === null ||
+export const getNotificationsForStudent = async (studentId) => {
+    return await getNotificationsByReceiver("student", studentId);
+};
 
-                    String(
-                        item.receiverId
-                    ) ===
-                    String(
-                        receiverId
-                    )
-                )
+export const getNotificationsForTeacher = async (teacherId) => {
+    return await getNotificationsByReceiver("teacher", teacherId);
+};
 
-            );
+export const searchNotification = async (keyword) => {
+    const notifications = await getNotifications();
+    const search = String(keyword || "").trim().toLowerCase();
+    if (!search) return notifications;
 
+    return notifications.filter(item => {
+        const title = String(item.title || "").toLowerCase();
+        const message = String(item.message || "").toLowerCase();
+        return title.includes(search) || message.includes(search);
+    });
+};
+
+export const getNotificationsByType = async (type) => {
+    const notifications = await getNotifications();
+    return notifications.filter(item => item.type === type);
+};
+
+export const countNotification = async (receiver = null, receiverId = null) => {
+    const notifications = receiver
+        ? await getNotificationsByReceiver(receiver, receiverId)
+        : await getNotifications();
+    return notifications.length;
+};
+
+export const countUnread = async (receiver = null, receiverId = null) => {
+    if (isApiConfigured()) {
+        try {
+            const res = await apiRequest("/api/notifications/unread-count");
+            if (typeof res?.count === "number") return res.count;
+        } catch (error) {
+            console.log("API COUNT UNREAD ERROR:", error);
         }
-
-    );
-
-};
-
-
-// ============================================================
-// LẤY THÔNG BÁO CHO SINH VIÊN
-// ============================================================
-
-export const getNotificationsForStudent =
-async (
-    studentId
-) => {
-
-    return await getNotificationsByReceiver(
-
-        "student",
-
-        studentId
-
-    );
-
-};
-
-
-// ============================================================
-// LẤY THÔNG BÁO CHO GIẢNG VIÊN
-// ============================================================
-
-export const getNotificationsForTeacher =
-async (
-    teacherId
-) => {
-
-    return await getNotificationsByReceiver(
-
-        "teacher",
-
-        teacherId
-
-    );
-
-};
-
-
-// ============================================================
-// TÌM KIẾM THÔNG BÁO
-// ============================================================
-
-export const searchNotification = async (
-    keyword
-) => {
-
-    const notifications =
-        await getNotifications();
-
-
-    const search =
-        String(
-            keyword || ""
-        )
-            .trim()
-            .toLowerCase();
-
-
-    if (!search) {
-
-        return notifications;
-
     }
 
-
-    return notifications.filter(
-
-        item => {
-
-            const title =
-                String(
-                    item.title || ""
-                )
-                    .toLowerCase();
-
-
-            const message =
-                String(
-                    item.message || ""
-                )
-                    .toLowerCase();
-
-
-            return (
-
-                title.includes(search) ||
-
-                message.includes(search)
-
-            );
-
-        }
-
-    );
-
-};
-
-
-// ============================================================
-// LỌC THEO LOẠI
-// ============================================================
-
-export const getNotificationsByType =
-async (
-    type
-) => {
-
-    const notifications =
-        await getNotifications();
-
-
-    return notifications.filter(
-
-        item =>
-            item.type === type
-
-    );
-
-};
-
-
-// ============================================================
-// ĐẾM TOÀN BỘ THÔNG BÁO
-// ============================================================
-
-export const countNotification =
-async (
-    receiver = null,
-    receiverId = null
-) => {
-
-    const notifications =
-        receiver
-
-            ? await getNotificationsByReceiver(
-                receiver,
-                receiverId
-            )
-
-            : await getNotifications();
-
-
+    const notifications = await getUnreadNotifications(receiver, receiverId);
     return notifications.length;
-
 };
-
-
-// ============================================================
-// ĐẾM THÔNG BÁO CHƯA ĐỌC
-// ============================================================
-
-export const countUnread = async (
-    receiver = null,
-    receiverId = null
-) => {
-
-    const notifications =
-        await getUnreadNotifications(
-
-            receiver,
-
-            receiverId
-
-        );
-
-
-    return notifications.length;
-
-};
-
-
-// ============================================================
-// XÓA TẤT CẢ THÔNG BÁO
-// ============================================================
 
 export const clearNotifications = async () => {
-
     try {
-
-        await AsyncStorage.removeItem(
-            NOTIFICATIONS_KEY
-        );
-
-
+        await AsyncStorage.removeItem(NOTIFICATIONS_KEY);
         return true;
-
     } catch (error) {
-
-        console.log(
-            "Lỗi xóa tất cả thông báo:",
-            error
-        );
-
+        console.log("Lỗi xóa tất cả thông báo:", error);
         return false;
-
     }
-
 };
 
-
-// ============================================================
-// TẠO THÔNG BÁO BÀI KIỂM TRA
-// ============================================================
-//
-// Dùng khi giảng viên giao bài.
-//
-// ============================================================
-
-export const createExamNotification =
-async ({
-    studentId,
-    examTitle,
-    startTime
-}) => {
-
+export const createExamNotification = async ({ studentId, examTitle, startTime }) => {
     return await addNotification({
-
-        title:
-            "Bài kiểm tra mới",
-
+        title: "Bài kiểm tra mới",
         message:
             `Bạn có bài kiểm tra "${examTitle}"` +
-            (
-                startTime
-                    ? ` bắt đầu lúc ${startTime}.`
-                    : "."
-            ),
-
-        receiver:
-            "student",
-
-        receiverId:
-            studentId,
-
-        type:
-            "exam"
-
+            (startTime ? ` bắt đầu lúc ${startTime}.` : "."),
+        receiver: "student",
+        receiverId: studentId,
+        type: "exam"
     });
-
 };
 
-
-// ============================================================
-// TẠO THÔNG BÁO HỆ THỐNG
-// ============================================================
-
-export const createSystemNotification =
-async ({
+export const createSystemNotification = async ({
     receiver = "all",
     receiverId = null,
     title = "Thông báo hệ thống",
     message = ""
 }) => {
-
     return await addNotification({
-
         title,
-
         message,
-
         receiver,
-
         receiverId,
-
-        type:
-            "system"
-
+        type: "system"
     });
-
 };
 
-
-// ============================================================
-// TẠO THÔNG BÁO KẾT QUẢ
-// ============================================================
-
-export const createResultNotification =
-async ({
-    studentId,
-    score,
-    level
-}) => {
-
+export const createResultNotification = async ({ studentId, score, level }) => {
     return await addNotification({
-
-        title:
-            "Kết quả bài kiểm tra",
-
-        message:
-            `Bạn đã hoàn thành bài kiểm tra ` +
-            `với điểm ${score}. ` +
-            `Năng lực: ${level}.`,
-
-        receiver:
-            "student",
-
-        receiverId:
-            studentId,
-
-        type:
-            "result"
-
+        title: "Kết quả bài kiểm tra",
+        message: `Bạn đã hoàn thành bài kiểm tra với điểm ${score}. Năng lực: ${level}.`,
+        receiver: "student",
+        receiverId: studentId,
+        type: "result"
     });
+};
 
+export {
+    NOTIFICATIONS_KEY,
+    DEFAULT_NOTIFICATIONS
 };

@@ -24,9 +24,13 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
+    TouchableWithoutFeedback,
     StyleSheet,
     SafeAreaView,
     ScrollView,
+    KeyboardAvoidingView,
+    Keyboard,
+    Platform,
     Alert,
     ActivityIndicator
 } from "react-native";
@@ -328,19 +332,33 @@ export default function EnterExamCodeScreen({
             style={styles.container}
         >
 
-            <ScrollView
-
-                contentContainerStyle={
-                    styles.scroll
-                }
-
-                keyboardShouldPersistTaps="handled"
-
-                showsVerticalScrollIndicator={
-                    false
-                }
-
+            <KeyboardAvoidingView
+                style={styles.container}
+                enabled={Platform.OS === "android"}
+                behavior="height"
             >
+
+                <ScrollView
+
+                    contentContainerStyle={
+                        styles.scroll
+                    }
+
+                    keyboardShouldPersistTaps="handled"
+
+                    keyboardDismissMode="on-drag"
+
+                    automaticallyAdjustKeyboardInsets={true}
+
+                    showsVerticalScrollIndicator={
+                        false
+                    }
+
+                >
+
+                    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+
+                        <View style={{ flex: 1 }}>
 
                 {/* ==================================================
                     HEADER
@@ -927,7 +945,13 @@ export default function EnterExamCodeScreen({
 
                 )}
 
-            </ScrollView>
+                        </View>
+
+                    </TouchableWithoutFeedback>
+
+                </ScrollView>
+
+            </KeyboardAvoidingView>
 
         </SafeAreaView>
 

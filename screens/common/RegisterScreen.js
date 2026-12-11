@@ -10,7 +10,11 @@ import {
     StyleSheet,
     TextInput,
     TouchableOpacity,
+    TouchableWithoutFeedback,
+    SafeAreaView,
     ScrollView,
+    KeyboardAvoidingView,
+    Keyboard,
     Alert,
     Platform
 } from "react-native";
@@ -18,8 +22,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 
-import { addUser } from "../../services/storageService";
-import { USER_ROLE_LABEL } from "../../utils/constants";
+import { register } from "../../services/authService";
 
 import {
     getFaculties,
@@ -51,8 +54,7 @@ export default function RegisterScreen({ navigation }) {
     const [showConfirmPassword, setShowConfirmPassword] =
         useState(false);
 
-    // student / teacher
-    const [role, setRole] = useState("student");
+    const role = "student";
 
     const [loading, setLoading] = useState(false);
     const [loadingClasses, setLoadingClasses] = useState(false);
@@ -582,7 +584,7 @@ export default function RegisterScreen({ navigation }) {
             // =================================================
 
             const result =
-                await addUser(
+                await register(
                     newUser
                 );
 
@@ -638,11 +640,25 @@ export default function RegisterScreen({ navigation }) {
 
     return (
 
-        <ScrollView
-            style={styles.container}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-        >
+        <SafeAreaView style={styles.container}>
+
+            <KeyboardAvoidingView
+                style={styles.container}
+                enabled={Platform.OS === "android"}
+                behavior="height"
+            >
+
+                <ScrollView
+                    style={styles.container}
+                    contentContainerStyle={styles.content}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    automaticallyAdjustKeyboardInsets={true}
+                >
+
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+
+                    <View style={{ flex: 1 }}>
 
             {/* ==================================================
                 HEADER
@@ -733,90 +749,6 @@ export default function RegisterScreen({ navigation }) {
                 onChangeText={setCode}
                 autoCapitalize="characters"
             />
-
-
-            {/* ==================================================
-                VAI TRÒ
-            ================================================== */}
-
-            <Text style={styles.label}>
-                Vai trò
-            </Text>
-
-            <View style={styles.roleRow}>
-
-                {/* SINH VIÊN */}
-
-                <TouchableOpacity
-                    style={[
-                        styles.roleButton,
-                        role === "student" &&
-                        styles.roleButtonActive
-                    ]}
-                    onPress={() =>
-                        handleChangeRole("student")
-                    }
-                >
-
-                    <Ionicons
-                        name="school-outline"
-                        size={22}
-                        color={
-                            role === "student"
-                                ? "#FFFFFF"
-                                : "#0068B7"
-                        }
-                    />
-
-                    <Text
-                        style={[
-                            styles.roleText,
-                            role === "student" &&
-                            styles.roleTextActive
-                        ]}
-                    >
-                        {USER_ROLE_LABEL.student}
-                    </Text>
-
-                </TouchableOpacity>
-
-
-                {/* GIẢNG VIÊN */}
-
-                <TouchableOpacity
-                    style={[
-                        styles.roleButton,
-                        role === "teacher" &&
-                        styles.roleButtonActive
-                    ]}
-                    onPress={() =>
-                        handleChangeRole("teacher")
-                    }
-                >
-
-                    <Ionicons
-                        name="person-outline"
-                        size={22}
-                        color={
-                            role === "teacher"
-                                ? "#FFFFFF"
-                                : "#0068B7"
-                        }
-                    />
-
-                    <Text
-                        style={[
-                            styles.roleText,
-                            role === "teacher" &&
-                            styles.roleTextActive
-                        ]}
-                    >
-                        {USER_ROLE_LABEL.teacher}
-                    </Text>
-
-                </TouchableOpacity>
-
-            </View>
 
 
             {/* ==================================================
@@ -1298,7 +1230,15 @@ export default function RegisterScreen({ navigation }) {
 
             </TouchableOpacity>
 
-        </ScrollView>
+                    </View>
+
+                </TouchableWithoutFeedback>
+
+            </ScrollView>
+
+        </KeyboardAvoidingView>
+
+        </SafeAreaView>
 
     );
 
@@ -1318,7 +1258,7 @@ const styles = StyleSheet.create({
 
     content: {
         padding: 20,
-        paddingBottom: 40
+        paddingBottom: 32
     },
 
     header: {
