@@ -1,6 +1,7 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { authenticate, requireRole } = require("../middleware/auth");
+const { isTeacher, assertTeacherMajor } = require("../utils/teacherScope");
 
 const router = express.Router();
 
@@ -155,6 +156,25 @@ router.post("/assignments", requireRole("teacher", "superadmin"), async (req, re
       });
     }
 
+    if (isTeacher(req.user)) {
+      const [subject, cls] = await Promise.all([
+        prisma.subject.findUnique({ where: { id: subjectId } }),
+        prisma.class.findUnique({ where: { id: classId } }),
+      ]);
+      if (!subject || !cls) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy môn học hoặc lớp.",
+        });
+      }
+      if (!assertTeacherMajor(res, req.user, subject.majorId, "phân công môn học")) {
+        return;
+      }
+      if (!assertTeacherMajor(res, req.user, cls.majorId, "phân công cho lớp")) {
+        return;
+      }
+    }
+
     const assignment = await prisma.subjectAssignment.upsert({
       where: {
         subjectId_classId: { subjectId, classId },
@@ -188,6 +208,19 @@ router.post("/assignments", requireRole("teacher", "superadmin"), async (req, re
 router.delete("/assignments/:subjectId/:classId", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
     const { subjectId, classId } = req.params;
+    if (isTeacher(req.user)) {
+      const [subject, cls] = await Promise.all([
+        prisma.subject.findUnique({ where: { id: subjectId } }),
+        prisma.class.findUnique({ where: { id: classId } }),
+      ]);
+      if (subject && !assertTeacherMajor(res, req.user, subject.majorId, "hủy phân công môn học")) {
+        return;
+      }
+      if (cls && !assertTeacherMajor(res, req.user, cls.majorId, "hủy phân công cho lớp")) {
+        return;
+      }
+    }
+
     await prisma.subjectAssignment.deleteMany({
       where: { subjectId, classId },
     });
@@ -257,6 +290,13 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
       });
     }
 
+    const targetMajorId = isTeacher(req.user)
+      ? body.majorId || req.user.majorId
+      : body.majorId || null;
+    if (!assertTeacherMajor(res, req.user, targetMajorId, "tạo môn học")) {
+      return;
+    }
+
     const created = await prisma.subject.create({
       data: {
         code,
@@ -264,8 +304,8 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
         description: body.description ? String(body.description).trim() : "",
         image: body.image || null,
         credits: body.credits !== undefined ? Number(body.credits) : 3,
-        facultyId: body.facultyId || null,
-        majorId: body.majorId || null,
+        facultyId: body.facultyId || (isTeacher(req.user) ? req.user.facultyId || null : null),
+        majorId: isTeacher(req.user) ? req.user.majorId : targetMajorId,
         teacherId: body.teacherId || (req.user.role === "teacher" ? req.user.id : null),
         status: body.status || "active",
       },
@@ -293,6 +333,15 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
         success: false,
         message: "Không tìm thấy môn học.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "sửa môn học")) {
+      return;
+    }
+    if (body.majorId !== undefined) {
+      if (!assertTeacherMajor(res, req.user, body.majorId, "chuyển môn học")) {
+        return;
+      }
     }
 
     const updateData = {};
@@ -328,6 +377,17 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
 
 router.delete("/:id", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
+    const existing = await prisma.subject.findUnique({ where: { id: req.params.id } });
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy môn học.",
+      });
+    }
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "xóa môn học")) {
+      return;
+    }
+
     await prisma.subject.delete({
       where: { id: req.params.id },
     });

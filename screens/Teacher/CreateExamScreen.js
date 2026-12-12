@@ -106,9 +106,23 @@ export default function CreateExamScreen({
         faculties.find(faculty =>
             sameId(faculty.id, selectedFaculty?.id)
         ) || selectedFaculty;
-    const majorOptions = Array.isArray(currentFaculty?.majors)
-        ? currentFaculty.majors
-        : [];
+    const isTeacherScoped =
+        String(user?.role || "").trim().toLowerCase() === "teacher" &&
+        Boolean(user?.majorId);
+    const majorOptions = (
+        Array.isArray(currentFaculty?.majors) ? currentFaculty.majors : []
+    ).filter(major =>
+        isTeacherScoped ? sameId(major.id, user.majorId) : true
+    );
+    const subjectOptions = subjects.filter(subjectItem => {
+        if (!selectedMajor) {
+            return false;
+        }
+        if (!subjectItem.majorId) {
+            return true;
+        }
+        return sameId(subjectItem.majorId, selectedMajor.id);
+    });
     const classOptions = classes.filter(classItem => {
         if (!selectedMajor) {
             return false;
@@ -142,11 +156,34 @@ export default function CreateExamScreen({
 
                 try {
                     const data = await getFaculties();
+                    const rawList = Array.isArray(data) ? data : [];
+                    const scopedList = isTeacherScoped
+                        ? rawList
+                              .map(faculty => {
+                                  const matchedMajors = (
+                                      Array.isArray(faculty?.majors)
+                                          ? faculty.majors
+                                          : []
+                                  ).filter(m => sameId(m.id, user.majorId));
+                                  return matchedMajors.length > 0
+                                      ? { ...faculty, majors: matchedMajors }
+                                      : null;
+                              })
+                              .filter(Boolean)
+                        : rawList;
 
                     if (active) {
-                        setFaculties(
-                            Array.isArray(data) ? data : []
-                        );
+                        setFaculties(scopedList);
+                        if (isTeacherScoped && scopedList.length > 0) {
+                            const ownFaculty = scopedList[0];
+                            const ownMajor = ownFaculty.majors?.[0] || null;
+                            setSelectedFaculty(ownFaculty);
+                            setSelectedMajor(ownMajor);
+                            await Promise.all([
+                                loadSubjects(ownFaculty.id),
+                                loadClasses(ownFaculty.id),
+                            ]);
+                        }
                     }
                 } catch (error) {
                     console.log("LOAD FACULTIES ERROR:", error);
@@ -321,7 +358,7 @@ export default function CreateExamScreen({
             : pickerType === "major"
               ? majorOptions
               : pickerType === "subject"
-                ? subjects
+                ? subjectOptions
                 : pickerType === "class"
                   ? classOptions
                   : [];
@@ -440,6 +477,19 @@ export default function CreateExamScreen({
                 "Vui lòng chọn ngành."
             );
 
+            return false;
+        }
+
+        if (
+            isTeacherScoped &&
+            (!sameId(selectedMajor.id, user.majorId) ||
+                (selectedSubject?.majorId &&
+                    !sameId(selectedSubject.majorId, user.majorId)))
+        ) {
+            Alert.alert(
+                "Không có quyền",
+                "Giảng viên không được phép tạo đề thi bên ngành khác."
+            );
             return false;
         }
 

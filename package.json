@@ -23,6 +23,15 @@
     "react-native-worklets": "0.13.0"
   },
   "scripts": {
+    "install:all": "npm install && npm --prefix server install",
+    "db:push": "npm --prefix server run prisma:push",
+    "db:seed": "npm --prefix server run seed",
+    "db:setup": "npm --prefix server run db:setup",
+    "setup": "npm run install:all && npm run db:setup",
+    "server": "npm --prefix server run dev",
+    "server:start": "npm --prefix server run start",
+    "frontend": "expo start -c",
+    "dev": "node scripts/dev.js",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

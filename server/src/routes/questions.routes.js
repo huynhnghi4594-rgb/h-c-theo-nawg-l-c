@@ -3,6 +3,7 @@ const prisma = require("../lib/prisma");
 const { authenticate, requireRole } = require("../middleware/auth");
 const { toQuestionDTO } = require("../utils/dto");
 const { normalizeDifficulty } = require("../services/adaptiveEngine");
+const { isTeacher, assertTeacherMajor } = require("../utils/teacherScope");
 
 const router = express.Router();
 
@@ -178,6 +179,17 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
       });
     }
 
+    const subject = await prisma.subject.findUnique({ where: { id: String(subjectId) } });
+    if (!subject) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy môn học.",
+      });
+    }
+    if (!assertTeacherMajor(res, req.user, subject.majorId, "tạo câu hỏi")) {
+      return;
+    }
+
     const created = await prisma.question.create({
       data: {
         subjectId: String(subjectId),
@@ -240,6 +252,29 @@ router.post("/bulk", requireRole("teacher", "superadmin"), async (req, res, next
       });
     }
 
+    if (isTeacher(req.user)) {
+      const subjectIds = [...new Set(data.map((d) => d.subjectId))];
+      const subjects = await prisma.subject.findMany({
+        where: { id: { in: subjectIds } },
+        select: { id: true, majorId: true },
+      });
+      if (subjects.length !== subjectIds.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Có môn học không tồn tại trong danh sách câu hỏi.",
+        });
+      }
+      const invalidSubject = subjects.find(
+        (s) => String(s.majorId || "") !== String(req.user.majorId)
+      );
+      if (invalidSubject) {
+        return res.status(403).json({
+          success: false,
+          message: "Giảng viên không được phép tạo câu hỏi bên ngành khác.",
+        });
+      }
+    }
+
     const result = await prisma.question.createMany({ data });
     res.status(201).json({
       success: true,
@@ -253,12 +288,19 @@ router.post("/bulk", requireRole("teacher", "superadmin"), async (req, res, next
 // POST /api/questions/:id/duplicate
 router.post("/:id/duplicate", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
-    const existing = await prisma.question.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.question.findUnique({
+      where: { id: req.params.id },
+      include: { subject: { select: { majorId: true } } },
+    });
     if (!existing) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy câu hỏi.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, existing.subject?.majorId, "nhân bản câu hỏi")) {
+      return;
     }
 
     const cloned = await prisma.question.create({
@@ -287,12 +329,19 @@ router.post("/:id/duplicate", requireRole("teacher", "superadmin"), async (req, 
 // PUT /api/questions/:id
 router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
-    const existing = await prisma.question.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.question.findUnique({
+      where: { id: req.params.id },
+      include: { subject: { select: { majorId: true } } },
+    });
     if (!existing) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy câu hỏi.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, existing.subject?.majorId, "sửa câu hỏi")) {
+      return;
     }
 
     const {
@@ -307,6 +356,19 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
       explanation,
       status,
     } = req.body || {};
+
+    if (subjectId !== undefined && String(subjectId) !== String(existing.subjectId)) {
+      const newSubject = await prisma.subject.findUnique({ where: { id: String(subjectId) } });
+      if (!newSubject) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy môn học.",
+        });
+      }
+      if (!assertTeacherMajor(res, req.user, newSubject.majorId, "chuyển câu hỏi sang môn")) {
+        return;
+      }
+    }
 
     const nextOptions = Array.isArray(options) ? options : existing.options;
     const nextAnswer =
@@ -361,12 +423,19 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
 // DELETE /api/questions/:id
 router.delete("/:id", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
-    const existing = await prisma.question.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.question.findUnique({
+      where: { id: req.params.id },
+      include: { subject: { select: { majorId: true } } },
+    });
     if (!existing) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy câu hỏi.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, existing.subject?.majorId, "xóa câu hỏi")) {
+      return;
     }
 
     await prisma.question.delete({ where: { id: req.params.id } });

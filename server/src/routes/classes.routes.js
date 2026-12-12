@@ -2,6 +2,7 @@ const express = require("express");
 const prisma = require("../lib/prisma");
 const { authenticate, requireRole } = require("../middleware/auth");
 const { toClassDTO, toUserDTO } = require("../utils/dto");
+const { isTeacher, assertTeacherMajor } = require("../utils/teacherScope");
 
 const router = express.Router();
 
@@ -150,12 +151,19 @@ router.post("/", authenticate, requireRole("teacher", "superadmin"), async (req,
       });
     }
 
+    const targetMajorId = isTeacher(req.user)
+      ? body.majorId || req.user.majorId
+      : body.majorId || null;
+    if (!assertTeacherMajor(res, req.user, targetMajorId, "tạo lớp")) {
+      return;
+    }
+
     const created = await prisma.class.create({
       data: {
         classCode,
         className,
-        facultyId: body.facultyId || null,
-        majorId: body.majorId || null,
+        facultyId: body.facultyId || (isTeacher(req.user) ? req.user.facultyId || null : null),
+        majorId: isTeacher(req.user) ? req.user.majorId : targetMajorId,
         teacherId: body.teacherId || (req.user.role === "teacher" ? req.user.id : null),
         description: body.description ? String(body.description).trim() : "",
         status: body.status || "active",
@@ -186,6 +194,15 @@ router.put("/:id", authenticate, requireRole("teacher", "superadmin"), async (re
       });
     }
 
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "sửa thông tin lớp")) {
+      return;
+    }
+    if (body.majorId !== undefined) {
+      if (!assertTeacherMajor(res, req.user, body.majorId, "chuyển lớp")) {
+        return;
+      }
+    }
+
     const updateData = {};
     if (body.classCode !== undefined) updateData.classCode = String(body.classCode).trim();
     if (body.className !== undefined) updateData.className = String(body.className).trim();
@@ -213,6 +230,17 @@ router.put("/:id", authenticate, requireRole("teacher", "superadmin"), async (re
 
 router.delete("/:id", authenticate, requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
+    const existing = await prisma.class.findUnique({ where: { id: req.params.id } });
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy lớp.",
+      });
+    }
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "xóa lớp")) {
+      return;
+    }
+
     await prisma.class.delete({
       where: { id: req.params.id },
     });
@@ -244,6 +272,25 @@ router.post("/:id/students", authenticate, requireRole("teacher", "superadmin"),
         success: false,
         message: "Không tìm thấy lớp.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, cls.majorId, "thêm sinh viên vào lớp")) {
+      return;
+    }
+    if (isTeacher(req.user)) {
+      const targetStudent = await prisma.user.findUnique({ where: { id: studentId } });
+      if (!targetStudent) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy sinh viên.",
+        });
+      }
+      if (
+        targetStudent.majorId &&
+        !assertTeacherMajor(res, req.user, targetStudent.majorId, "thêm sinh viên")
+      ) {
+        return;
+      }
     }
 
     await prisma.$transaction(async (tx) => {
@@ -282,6 +329,17 @@ router.post("/:id/students", authenticate, requireRole("teacher", "superadmin"),
 router.delete("/:id/students/:studentId", authenticate, requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
     const { id: classId, studentId } = req.params;
+
+    const cls = await prisma.class.findUnique({ where: { id: classId } });
+    if (!cls) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy lớp.",
+      });
+    }
+    if (!assertTeacherMajor(res, req.user, cls.majorId, "xóa sinh viên khỏi lớp")) {
+      return;
+    }
 
     await prisma.classStudent.deleteMany({
       where: { classId, studentId },

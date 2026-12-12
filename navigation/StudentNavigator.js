@@ -8,6 +8,7 @@ import EnterExamCodeScreen from "../screens/Student/EnterExamCodeScreen";
 import ExamScreen from "../screens/Student/ExamScreen";
 import ResultScreen from "../screens/Student/ResultScreen";
 import LearningPathScreen from "../screens/Student/LearningPathScreen";
+import LearningScreen from "../screens/Student/LearningScreen";
 import ProgressScreen from "../screens/Student/ProgressScreen";
 import ProfileScreen from "../screens/Student/ProfileScreen";
 import StudentSubjectScreen from "../screens/Student/StudentSubjectScreen";
@@ -95,6 +96,12 @@ export default function StudentNavigator({ user, onLogout }) {
                 name="LearningPath"
                 component={LearningPathScreen}
                 options={{ title: "Lộ trình học tập" }}
+            />
+
+            <Stack.Screen
+                name="Learning"
+                component={LearningScreen}
+                options={{ title: "Nội dung bài học" }}
             />
 
             <Stack.Screen

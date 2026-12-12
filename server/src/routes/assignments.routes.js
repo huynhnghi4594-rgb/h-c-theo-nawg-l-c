@@ -1,6 +1,7 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { authenticate, requireRole } = require("../middleware/auth");
+const { isTeacher, assertTeacherMajor } = require("../utils/teacherScope");
 
 const router = express.Router();
 
@@ -160,7 +161,10 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
       });
     }
 
-    const exam = await prisma.exam.findUnique({ where: { id: String(examId) } });
+    const exam = await prisma.exam.findUnique({
+      where: { id: String(examId) },
+      include: { subject: { select: { majorId: true } } },
+    });
     if (!exam) {
       return res.status(404).json({
         success: false,
@@ -168,8 +172,26 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
       });
     }
 
+    const examMajorId = exam.majorId || exam.subject?.majorId;
+    if (!assertTeacherMajor(res, req.user, examMajorId, "giao đề thi")) {
+      return;
+    }
+
     const targetSubjectId = String(subjectId || exam.subjectId);
     const targetClassId = classId ? String(classId) : null;
+
+    if (isTeacher(req.user) && targetClassId) {
+      const targetClass = await prisma.class.findUnique({ where: { id: targetClassId } });
+      if (!targetClass) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy lớp.",
+        });
+      }
+      if (!assertTeacherMajor(res, req.user, targetClass.majorId, "giao đề cho lớp")) {
+        return;
+      }
+    }
 
     if (targetClassId) {
       const duplicate = await prisma.assignment.findFirst({
@@ -244,7 +266,14 @@ router.post("/", requireRole("teacher", "superadmin"), async (req, res, next) =>
 // PUT /api/assignments/:id
 router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
-    const existing = await prisma.assignment.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.assignment.findUnique({
+      where: { id: req.params.id },
+      include: {
+        exam: { include: { subject: { select: { majorId: true } } } },
+        subject: { select: { majorId: true } },
+        class: { select: { majorId: true } },
+      },
+    });
     if (!existing) {
       return res.status(404).json({
         success: false,
@@ -252,7 +281,29 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
       });
     }
 
+    const currentMajorId =
+      existing.class?.majorId ||
+      existing.exam?.majorId ||
+      existing.exam?.subject?.majorId ||
+      existing.subject?.majorId;
+    if (!assertTeacherMajor(res, req.user, currentMajorId, "sửa bài giao")) {
+      return;
+    }
+
     const { title, startTime, endTime, duration, status, classId } = req.body || {};
+
+    if (isTeacher(req.user) && classId !== undefined && classId) {
+      const targetClass = await prisma.class.findUnique({ where: { id: String(classId) } });
+      if (!targetClass) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy lớp.",
+        });
+      }
+      if (!assertTeacherMajor(res, req.user, targetClass.majorId, "giao đề cho lớp")) {
+        return;
+      }
+    }
 
     const updated = await prisma.assignment.update({
       where: { id: existing.id },
@@ -279,12 +330,28 @@ router.put("/:id", requireRole("teacher", "superadmin"), async (req, res, next) 
 // DELETE /api/assignments/:id
 router.delete("/:id", requireRole("teacher", "superadmin"), async (req, res, next) => {
   try {
-    const existing = await prisma.assignment.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.assignment.findUnique({
+      where: { id: req.params.id },
+      include: {
+        exam: { include: { subject: { select: { majorId: true } } } },
+        subject: { select: { majorId: true } },
+        class: { select: { majorId: true } },
+      },
+    });
     if (!existing) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy bài được giao.",
       });
+    }
+
+    const currentMajorId =
+      existing.class?.majorId ||
+      existing.exam?.majorId ||
+      existing.exam?.subject?.majorId ||
+      existing.subject?.majorId;
+    if (!assertTeacherMajor(res, req.user, currentMajorId, "xóa bài giao")) {
+      return;
     }
 
     await prisma.assignment.delete({ where: { id: existing.id } });

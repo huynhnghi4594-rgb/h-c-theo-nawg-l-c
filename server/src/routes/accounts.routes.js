@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const { authenticate, requireRole } = require("../middleware/auth");
 const { toUserDTO } = require("../utils/dto");
+const { isTeacher, assertTeacherMajor } = require("../utils/teacherScope");
 
 const router = express.Router();
 
@@ -221,6 +222,27 @@ async function handleUpdateAccount(req, res, next) {
       });
     }
 
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "sửa thông tin sinh viên")) {
+      return;
+    }
+    if (body.majorId !== undefined) {
+      if (!assertTeacherMajor(res, req.user, body.majorId, "chuyển ngành sinh viên")) {
+        return;
+      }
+    }
+    if (isTeacher(req.user) && body.classId !== undefined && body.classId) {
+      const targetClass = await prisma.class.findUnique({ where: { id: String(body.classId) } });
+      if (!targetClass) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy lớp.",
+        });
+      }
+      if (!assertTeacherMajor(res, req.user, targetClass.majorId, "chuyển sinh viên sang lớp")) {
+        return;
+      }
+    }
+
     if (body.role === "superadmin") {
       return res.status(403).json({
         success: false,
@@ -313,6 +335,10 @@ router.patch("/:id/status", requireRole("superadmin", "teacher"), async (req, re
         success: false,
         message: "Giảng viên chỉ được phép khóa/mở khóa tài khoản sinh viên.",
       });
+    }
+
+    if (!assertTeacherMajor(res, req.user, existing.majorId, "cập nhật trạng thái sinh viên")) {
+      return;
     }
 
     const nextStatus =

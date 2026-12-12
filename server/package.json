@@ -9,12 +9,14 @@
     "start": "node src/server.js",
     "seed": "node prisma/seed.js",
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push"
+    "prisma:push": "prisma db push",
+    "db:setup": "prisma db push && npm run seed"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
+    "doan": "file:..",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",

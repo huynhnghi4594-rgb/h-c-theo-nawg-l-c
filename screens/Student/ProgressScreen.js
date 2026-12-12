@@ -4,6 +4,7 @@ import React, {
 } from "react";
 
 import {
+    ActivityIndicator,
     View,
     Text,
     StyleSheet,
@@ -21,34 +22,26 @@ import {
     getCurrentStoredUser
 } from "../../services/storageService";
 
+import {
+    getResultsByStudent
+} from "../../services/resultService";
 
-// ==========================================
-// DỮ LIỆU KẾT QUẢ MẪU
-// ==========================================
 
-const results = [
-    {
-        id: 1,
-        examName: "Kiểm tra HTML & CSS",
-        subject: "Lập trình Web",
-        score: 8.5,
-        date: "20/08/2026",
-    },
-    {
-        id: 2,
-        examName: "Kiểm tra Cơ sở dữ liệu",
-        subject: "Cơ sở dữ liệu",
-        score: 7.5,
-        date: "18/08/2026",
-    },
-    {
-        id: 3,
-        examName: "Kiểm tra Logic lập trình",
-        subject: "Logic lập trình",
-        score: 6.5,
-        date: "15/08/2026",
-    },
-];
+const formatResultDate = (rawDate) => {
+    if (!rawDate) {
+        return "Chưa rõ ngày";
+    }
+
+    const parsed = new Date(rawDate);
+    if (Number.isNaN(parsed.getTime())) {
+        return String(rawDate);
+    }
+
+    const day = String(parsed.getDate()).padStart(2, "0");
+    const month = String(parsed.getMonth() + 1).padStart(2, "0");
+    const year = parsed.getFullYear();
+    return `${day}/${month}/${year}`;
+};
 
 
 // ==========================================
@@ -61,6 +54,10 @@ export default function ProgressScreen({
 }) {
 
     const [user, setUser] = useState(null);
+
+    const [results, setResults] = useState([]);
+
+    const [loading, setLoading] = useState(true);
 
     const [refreshing, setRefreshing] =
         useState(false);
@@ -78,13 +75,58 @@ export default function ProgressScreen({
 
             setUser(currentUser);
 
+            if (!currentUser?.id) {
+                setResults([]);
+                return;
+            }
+
+            const studentResults =
+                await getResultsByStudent(currentUser.id);
+
+            const sortedResults = (
+                Array.isArray(studentResults) ? studentResults : []
+            )
+                .slice()
+                .sort((a, b) => {
+                    const timeA = new Date(
+                        a?.submittedAt || a?.createdAt || 0
+                    ).getTime();
+                    const timeB = new Date(
+                        b?.submittedAt || b?.createdAt || 0
+                    ).getTime();
+                    return timeB - timeA;
+                })
+                .map((item, idx) => ({
+                    id: item?.id || `${item?.examId || "res"}-${idx}`,
+                    examName:
+                        item?.exam?.title ||
+                        item?.examTitle ||
+                        item?.examName ||
+                        item?.exam?.examCode ||
+                        "Bài kiểm tra",
+                    subject:
+                        item?.subject?.name ||
+                        item?.subjectName ||
+                        item?.subject ||
+                        "Môn học",
+                    score: Number(item?.score || 0),
+                    date: formatResultDate(
+                        item?.submittedAt || item?.createdAt || item?.date
+                    ),
+                }));
+
+            setResults(sortedResults);
+
         } catch (error) {
 
             console.log(
                 "LOAD PROGRESS ERROR:",
                 error
             );
+            setResults([]);
 
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -153,24 +195,40 @@ export default function ProgressScreen({
     // XÁC ĐỊNH LEVEL
     // ==========================================
 
-    let currentLevel = "Cơ bản";
+    let currentLevel = "Chưa đánh giá";
     let levelDescription =
-        "Bạn đang ở giai đoạn củng cố kiến thức nền tảng.";
+        "Bạn chưa làm bài kiểm tra nào. Hãy hoàn thành bài kiểm tra đầu tiên để hệ thống đánh giá năng lực.";
 
-    if (averageScore >= 8) {
+    if (completedCount > 0) {
+        if (averageScore >= 8) {
 
-        currentLevel = "Nâng cao";
+            currentLevel = "Nâng cao";
 
-        levelDescription =
-            "Bạn có năng lực học tập tốt và có thể tiếp tục với nội dung nâng cao.";
+            levelDescription =
+                "Bạn có năng lực học tập tốt và có thể tiếp tục với nội dung nâng cao.";
 
-    } else if (averageScore >= 5) {
+        } else if (averageScore >= 6.5) {
 
-        currentLevel = "Khá";
+            currentLevel = "Khá";
 
-        levelDescription =
-            "Bạn đã nắm được phần lớn kiến thức và có thể tiếp tục phát triển kỹ năng.";
+            levelDescription =
+                "Bạn đã nắm được phần lớn kiến thức và có thể tiếp tục phát triển kỹ năng.";
 
+        } else if (averageScore >= 5) {
+
+            currentLevel = "Trung bình";
+
+            levelDescription =
+                "Bạn đã nắm được kiến thức cơ bản. Hãy luyện tập thêm để nâng cao kết quả.";
+
+        } else {
+
+            currentLevel = "Cần củng cố";
+
+            levelDescription =
+                "Bạn đang ở giai đoạn củng cố kiến thức nền tảng.";
+
+        }
     }
 
 
@@ -179,18 +237,25 @@ export default function ProgressScreen({
     // ==========================================
 
     let suggestion =
-        "Hãy tiếp tục luyện tập các kiến thức cơ bản.";
+        "Hãy vào mục Đề thi hoặc Nhập mã đề để làm bài kiểm tra đầu tiên và nhận lộ trình học tập phù hợp.";
 
-    if (averageScore >= 8) {
+    if (completedCount > 0) {
+        if (averageScore >= 8) {
 
-        suggestion =
-            "Bạn có thể học các nội dung nâng cao như AI, Machine Learning và Mobile Development.";
+            suggestion =
+                "Bạn có thể học các nội dung nâng cao như AI, Machine Learning và Mobile Development.";
 
-    } else if (averageScore >= 5) {
+        } else if (averageScore >= 6.5) {
 
-        suggestion =
-            "Bạn nên luyện thêm Cấu trúc dữ liệu và Cơ sở dữ liệu để nâng cao năng lực.";
+            suggestion =
+                "Bạn nên luyện thêm Cấu trúc dữ liệu và Cơ sở dữ liệu để nâng cao năng lực.";
 
+        } else {
+
+            suggestion =
+                "Hãy tiếp tục luyện tập các kiến thức cơ bản để cải thiện độ chính xác.";
+
+        }
     }
 
 
@@ -211,7 +276,12 @@ export default function ProgressScreen({
     const handleLearningPath = () => {
 
         navigation.navigate(
-            "LearningPath"
+            "LearningPath",
+            {
+                percent: completedCount > 0
+                    ? Math.round(averageScore * 10)
+                    : 0
+            }
         );
     };
 
@@ -452,45 +522,71 @@ export default function ProgressScreen({
                         Kết quả gần đây
                     </Text>
 
-                    {results.map(item => (
-
-                        <View
-                            key={item.id}
-                            style={styles.resultCard}
-                        >
-
-                            <View style={styles.resultLeft}>
-
-                                <Text style={styles.resultName}>
-                                    {item.examName}
-                                </Text>
-
-                                <Text style={styles.resultSubject}>
-                                    {item.subject}
-                                </Text>
-
-                                <Text style={styles.resultDate}>
-                                    {item.date}
-                                </Text>
-
-                            </View>
-
-
-                            <View style={styles.scoreBox}>
-
-                                <Text style={styles.scoreValue}>
-                                    {item.score}
-                                </Text>
-
-                                <Text style={styles.scoreLabel}>
-                                    / 10
-                                </Text>
-
-                            </View>
-
+                    {loading ? (
+                        <View style={styles.emptyCard}>
+                            <ActivityIndicator size="small" color="#1976D2" />
+                            <Text style={styles.emptyText}>
+                                Đang tải dữ liệu tiến độ...
+                            </Text>
                         </View>
+                    ) : results.length === 0 ? (
+                        <View style={styles.emptyCard}>
+                            <Text style={styles.emptyTitle}>
+                                Chưa có kết quả bài thi nào
+                            </Text>
+                            <Text style={styles.emptyText}>
+                                Tài khoản mới chưa có lịch sử làm bài. Hãy làm bài kiểm tra đầu tiên để cập nhật tiến độ.
+                            </Text>
+                            <TouchableOpacity
+                                style={styles.startExamButton}
+                                onPress={() => navigation.navigate("ExamList")}
+                            >
+                                <Text style={styles.startExamButtonText}>
+                                    Làm bài kiểm tra ngay
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : (
+                        results.map(item => (
 
-                    ))}
+                            <View
+                                key={item.id}
+                                style={styles.resultCard}
+                            >
+
+                                <View style={styles.resultLeft}>
+
+                                    <Text style={styles.resultName}>
+                                        {item.examName}
+                                    </Text>
+
+                                    <Text style={styles.resultSubject}>
+                                        {item.subject}
+                                    </Text>
+
+                                    <Text style={styles.resultDate}>
+                                        {item.date}
+                                    </Text>
+
+                                </View>
+
+
+                                <View style={styles.scoreBox}>
+
+                                    <Text style={styles.scoreValue}>
+                                        {Number(item.score).toFixed(1)}
+                                    </Text>
+
+                                    <Text style={styles.scoreLabel}>
+                                        / 10
+                                    </Text>
+
+                                </View>
+
+                            </View>
+
+                        ))
+                    )}
 
                 </View>
 
@@ -829,6 +925,42 @@ const styles = StyleSheet.create({
     scoreLabel: {
         fontSize: 11,
         color: "#9CA3AF",
+    },
+
+    emptyCard: {
+        backgroundColor: "#FFFFFF",
+        borderRadius: 14,
+        padding: 20,
+        alignItems: "center",
+        elevation: 2,
+    },
+
+    emptyTitle: {
+        fontSize: 15,
+        fontWeight: "700",
+        color: "#1F2937",
+        marginBottom: 6,
+    },
+
+    emptyText: {
+        fontSize: 13,
+        lineHeight: 19,
+        color: "#6B7280",
+        textAlign: "center",
+    },
+
+    startExamButton: {
+        marginTop: 14,
+        backgroundColor: "#1976D2",
+        borderRadius: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+    },
+
+    startExamButtonText: {
+        color: "#FFFFFF",
+        fontSize: 13,
+        fontWeight: "700",
     },
 
 
